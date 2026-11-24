@@ -411,7 +411,7 @@ when "cleaned up".
   wipes the unnamed buffer it started from, and finding it already gone ends the
   restore with `E517: No buffers were wiped out`, which makes auto-session turn
   off its automatic saving for the rest of that session.
-- **`<leader>a` restarts Neovim with `:restart!`, not `:restart`.** Neovim 0.12
+- **`<leader>A` restarts Neovim with `:restart!`, not `:restart`.** Neovim 0.12
   starts a new server with the same arguments and reattaches the terminal UI, so
   the configuration is read again without leaving the shell, and `'confirm'`
   turns an unsaved buffer into a "Save changes?" prompt rather than a silent

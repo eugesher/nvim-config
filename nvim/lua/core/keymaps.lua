@@ -46,7 +46,7 @@ end
 
 map("n", "<leader>w", write_all, "Write all buffers")
 map("n", "<leader>Q", "<cmd>qa<CR>", "Quit all")
-map("n", "<leader>a", "<cmd>restart!<CR>", "Restart Neovim")
+map("n", "<leader>A", "<cmd>restart!<CR>", "Restart Neovim")
 map("n", "<leader>by", '<cmd>let @+ = expand("%:.")<CR>', "Yank buffer path")
 map("x", "<leader>by", yank_path_lines(":."), "Yank buffer path:lines")
 map("n", "<leader>bY", '<cmd>let @+ = expand("%:p:~")<CR>', "Yank buffer full path")

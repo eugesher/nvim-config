@@ -44,7 +44,8 @@ buffer-local (LSP keys appear once a language server is attached)._
 | `<`         | x    | Indent left, keep selection                      |        |
 | `<Esc>`     | n    | Clear search highlight                           |        |
 | `<leader>?` | n    | Buffer keymaps (which-key)                       |        |
-| `<leader>a` | n    | Restart Neovim                                   |        |
+| `<leader>A` | n    | Restart Neovim                                   |        |
+| `<leader>a` | n    | Restart LSP                                      |        |
 | `<leader>K` | n    | All keymaps (which-key)                          |        |
 | `<leader>Q` | n    | Quit all                                         |        |
 | `<leader>w` | n    | Write all buffers                                |        |
@@ -421,7 +422,6 @@ buffer-local (LSP keys appear once a language server is attached)._
 | `<leader>ll` | n    | Lazy         |        |
 | `<leader>lm` | n    | Mason        |        |
 | `<leader>lp` | n    | Lazy profile |        |
-| `<leader>lr` | n    | Restart LSP  |        |
 | `<leader>lu` | n    | Lazy update  |        |
 
 ### Insert mode

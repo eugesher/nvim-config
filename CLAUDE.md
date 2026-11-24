@@ -132,7 +132,7 @@ server names (`docker_language_server.lua`) for the same reason.
 | `<leader>h` | HTTP (only in .http / .rest buffers) | `<leader>x` | Problems (trouble) |
 | `<leader>l` | LSP / tooling meta | `<leader>1..9` | bufferline buffers |
 | `<leader>m` | Multicursor | `<leader>;` | dropbar pick |
-| `<leader>a` | Restart Neovim | `<leader>gL` | **free** |
+| `<leader>a` / `A` | Restart LSP / Restart Neovim | `<leader>gL` | **free** |
 
 ## Non-obvious decisions
 
@@ -141,7 +141,7 @@ These look like mistakes or omissions and are not. Change them only on request.
 - **The database is on `<leader>D`, not `<leader>db`.** `<leader>d` is the
   debugger group and `<leader>db` toggles a breakpoint; database keys under it
   would make that key wait for 'timeoutlen' and mix two groups in which-key.
-- **`<leader>a` is `:restart!`, with the bang.** Plain `:restart` saves and
+- **`<leader>A` is `:restart!`, with the bang.** Plain `:restart` saves and
   restores a session of its own, beside the one auto-session writes on exit and
   restores on start; the bang leaves sessions to auto-session alone.
 - **`g:db_ui_execute_on_save = 0`.** Saving a query buffer must never run it —
@@ -376,4 +376,4 @@ Further decisions, explained in README.md ("Implementation notes"):
   took the real command with it: `:DB` belongs to vim-dadbod, not to the UI
   that lists it among its lazy triggers.
 - `<leader>fp` and `<leader>cR` were removed as duplicates of `<leader>li` and
-  `<leader>lr`.
+  `<leader>a` (Restart LSP, formerly `<leader>lr`).
