@@ -814,6 +814,12 @@ when "cleaned up".
   (its README says `enabled_commands`); with js-debug every value gets the
   "changed" highlight, because js-debug hands out a new frame id on every stop.
   nvim-dap-view's own virtual text stays off, so values don't show twice.
+  `<leader>da` and "Attach: running node --inspect" list the `node` processes
+  started with `--inspect`, take the port from that flag (`nest start --debug
+  9230` gives `--inspect=9230`) and attach to `127.0.0.1:<port>` with
+  `restart`, so a `--watch` rebuild reconnects. An attach by process id does
+  not work: js-debug sends the process SIGUSR1 and dials `localhost:9229`, the
+  default port, which resolves to `::1` while the inspector listens on IPv4.
 - **git-conflict's `disable_diagnostics` is off:** it calls
   `vim.diagnostic.disable()`, which Neovim 0.12 no longer has, so the config
   switches diagnostics off itself. Its highlights need a background color, or

@@ -28,15 +28,88 @@ local function log_point()
   end)
 end
 
-local function attach_to_process()
-  local dap = require("dap")
-  local filetype = vim.bo.filetype
-  for _, config in ipairs(dap.configurations[filetype] or {}) do
-    if config.request == "attach" and config.processId then
-      return dap.run(config)
+local INSPECT_FLAGS = { inspect = true, ["inspect-brk"] = true, ["inspect-wait"] = true }
+local DEFAULT_INSPECTOR_PORT = 9229
+
+local function inspector_port(command)
+  for arg in command:gmatch("%S+") do
+    local flag, value = arg:match("^%-%-([%a-]+)=?(.*)$")
+    if flag and INSPECT_FLAGS[flag] then
+      return tonumber(value:match("(%d+)$")) or DEFAULT_INSPECTOR_PORT
     end
   end
-  vim.notify(("dap: no attach configuration for %q"):format(filetype), vim.log.levels.WARN)
+end
+
+local function inspectors()
+  local found, seen = {}, {}
+  for _, proc in ipairs(require("dap.utils").get_processes()) do
+    local exe = proc.name:match("^%S+")
+    local port = exe and vim.fs.basename(exe) == "node" and inspector_port(proc.name)
+    if port and not seen[port] then
+      seen[port] = true
+      local script = proc.name:match("(%S+)$")
+      table.insert(
+        found,
+        { port = port, script = vim.fs.relpath(vim.fn.getcwd(), script) or script }
+      )
+    end
+  end
+  table.sort(found, function(a, b)
+    return a.port < b.port
+  end)
+  return found
+end
+
+local function pick_inspector_port()
+  local dap = require("dap")
+  local found = inspectors()
+  if #found == 0 then
+    vim.notify("dap: no node process runs with --inspect", vim.log.levels.WARN)
+    return dap.ABORT
+  end
+  if #found == 1 then
+    return found[1].port
+  end
+  return coroutine.create(function(run)
+    vim.ui.select(found, {
+      prompt = "Node inspector",
+      format_item = function(item)
+        return ("%d  %s"):format(item.port, item.script)
+      end,
+    }, function(choice)
+      coroutine.resume(run, choice and choice.port or dap.ABORT)
+    end)
+  end)
+end
+
+local COMMON = {
+  sourceMaps = true,
+  outFiles = { "${workspaceFolder}/dist/**/*.js", "!**/node_modules/**" },
+  skipFiles = { "<node_internals>/**", "${workspaceFolder}/node_modules/**" },
+  resolveSourceMapLocations = { "${workspaceFolder}/**", "!**/node_modules/**" },
+  console = "integratedTerminal",
+  protocol = "inspector",
+  envFile = "${workspaceFolder}/.env",
+}
+
+local function with_common(config)
+  return vim.tbl_extend("keep", config, COMMON)
+end
+
+local function inspector_attach()
+  return with_common({
+    type = "pwa-node",
+    request = "attach",
+    name = "Attach: running node --inspect",
+    address = "127.0.0.1",
+    port = pick_inspector_port,
+    restart = true,
+    cwd = "${workspaceFolder}",
+  })
+end
+
+local function attach_to_process()
+  require("dap").run(inspector_attach())
 end
 
 local function widget(name)
@@ -107,38 +180,9 @@ local SIGNS = {
   },
 }
 
-local COMMON = {
-  sourceMaps = true,
-  outFiles = { "${workspaceFolder}/dist/**/*.js", "!**/node_modules/**" },
-  skipFiles = { "<node_internals>/**", "${workspaceFolder}/node_modules/**" },
-  resolveSourceMapLocations = { "${workspaceFolder}/**", "!**/node_modules/**" },
-  console = "integratedTerminal",
-  protocol = "inspector",
-  envFile = "${workspaceFolder}/.env",
-}
-
-local function with_common(config)
-  return vim.tbl_extend("keep", config, COMMON)
-end
-
 local function node_configurations()
   return {
-    with_common({
-      type = "pwa-node",
-      request = "attach",
-      name = "Attach: pick process",
-      processId = require("dap.utils").pick_process,
-      cwd = "${workspaceFolder}",
-    }),
-    with_common({
-      type = "pwa-node",
-      request = "attach",
-      name = "Attach: port 9229",
-      address = "127.0.0.1",
-      port = 9229,
-      restart = true,
-      cwd = "${workspaceFolder}",
-    }),
+    inspector_attach(),
     with_common({
       type = "pwa-node",
       request = "attach",
