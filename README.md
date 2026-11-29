@@ -293,6 +293,19 @@ comments. Mason installs it automatically.
   words come from codebook's own diagnostics and from the path check below,
   taken from the buffer text the diagnostic covers, so a sub-word of a
   `camelCase` identifier is added as the checker flagged it.
+- **`<leader>cW` rebuilds the project dictionary from the whole project.** It
+  empties `words` in `.codebook/words.toml` (every other key stays), runs the
+  `<leader>xs` scan without opening its list, writes every word it found as the
+  new `words` and clears the `<leader>xs` list. Words the code no longer uses
+  leave the dictionary; the notice counts the words added and removed. Open
+  buffers are checked from their text, not from the hints they already show,
+  which the old dictionary produced. codebook rereads its config only when it
+  checks a file and at most every five seconds, so the scan waits until a probe
+  document, `.codebook-probe.md` holding the old words, gets flagged, or eight
+  seconds pass; after the write it waits the same way for the new words to stop
+  being flagged, since the reload rechecks every open buffer and clears the
+  hints the empty dictionary left there. Pressing the key again while it waits
+  or scans, or a failed scan, puts the old file back unchanged.
 - **`<leader>xs` checks the whole project.** Every file codebook handles goes
   into the quickfix list "Spelling issues", opened in Trouble with the cursor in
   it, and neo-tree shows `󰓆 N` behind every file and every collapsed folder
@@ -314,7 +327,7 @@ comments. Mason installs it automatically.
   ```
   ● Possible spelling issues (3):
   qwe, asd, zxc.
-  <leader>cw adds all of them to the dictionary
+  <leader>cw adds all of them to the dictionary, <leader>cW rebuilds it from the project
   ```
 
   The word keeps its underline and its sign in the status column, so where it
@@ -728,11 +741,12 @@ when "cleaned up".
   `vim.diagnostic.count()` and the status line would keep showing it.
   `exit_timeout = 500`, because the server never exits on its own.
 - **Adding a word never writes through a link.** Every codebook command that
-  writes the project dictionary (`<leader>cw`, "Add to dictionary", "Add current
-  file to ignore list") is refused, with a notice, when `.codebook` or
-  `words.toml` under the project root is a symbolic link: codebook would write
-  `words = [...]` over whatever file it points at, `~/.bashrc` included. "Add to
-  global dictionary" writes the user's own file and is not checked.
+  writes the project dictionary (`<leader>cw`, `<leader>cW`, "Add to
+  dictionary", "Add current file to ignore list") is refused, with a notice,
+  when `.codebook` or `words.toml` under the project root is a symbolic link:
+  codebook would write `words = [...]` over whatever file it points at,
+  `~/.bashrc` included. "Add to global dictionary" writes the user's own file
+  and is not checked.
 - **The project dictionary reaches codebook as an absolute path.** The server
   takes it in `initializationOptions.configPath`, and 0.3.42 resolves a relative
   value against its own working directory instead of the project root, so the

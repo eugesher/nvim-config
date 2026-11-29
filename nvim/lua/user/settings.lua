@@ -119,7 +119,7 @@ return {
       sources = {
         Codebook = {
           label = "Possible spelling issues",
-          hint = "<leader>cw adds all of them to the dictionary",
+          hint = "<leader>cw adds all of them to the dictionary, <leader>cW rebuilds it from the project",
         },
       },
     },

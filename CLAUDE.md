@@ -342,13 +342,21 @@ Further decisions, explained in README.md ("Implementation notes"):
   `params.initializationOptions.configPath` from `before_init` — a relative one
   follows the working directory, and `config.init_options` is copied into the
   request before the callback runs. `<leader>cw` adds every unknown word of the
-  buffer in one `codebook.addWord`, and codebook's messages are summarized in
-  that block rather than drawn over the code. `settings/lsp/spelling.lua` covers
-  what the server skips (`spelling.check_paths`): a string literal holding a `/`
-  is never checked, so it sends codebook a shadow document — the buffer with
-  those slashes turned into spaces, under a URI of its own — and republishes the
-  hints only that copy produced into the `myconfig.spelling` namespace, with
-  codebook's `source`, so they join the same block.
+  buffer in one `codebook.addWord`. `<leader>cW` rewrites `words` itself: it
+  empties the array, waits for codebook to reload (`wait_for_dictionary`: the
+  server rereads its config on a check, at most every five seconds), runs the
+  `<leader>xs` scan with `{ fresh = true, done = … }` (`project.lua`; the list
+  stays closed, open buffers are rechecked under a scan URI, each item keeps its
+  word in `user_data.word`) and writes the result, then probes again until the
+  new words pass, so the reload clears stale hints in open buffers; `done(nil)`
+  on a cancel or a failure restores the old file. codebook's messages are
+  summarized in that block rather than drawn over the code.
+  `settings/lsp/spelling.lua` covers what the server skips
+  (`spelling.check_paths`): a string literal holding a `/` is never checked, so
+  it sends codebook a shadow document — the buffer with those slashes turned
+  into spaces, under a URI of its own — and republishes the hints only that copy
+  produced into the `myconfig.spelling` namespace, with codebook's `source`, so
+  they join the same block.
 - `grr` opens Trouble, not a picker, folded to one line per file; that list
   never refreshes by itself (`auto_refresh = false`).
 - `<leader>ca` and `gra` filter out disabled code actions: resolving one in
