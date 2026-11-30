@@ -12,6 +12,7 @@ M.servers = {
   "codebook",
   "docker_language_server",
   "dockerls",
+  "marksman",
 }
 
 local function load_server_configs()

@@ -40,8 +40,8 @@ tests, database and HTTP clients into a single keyboard-driven workflow.
 
 `vtsls`, `eslint-lsp`, `lua-language-server`, `json-lsp`, `yaml-language-server`,
 `docker-language-server`, `dockerfile-language-server`, `codebook`,
-`bash-language-server`, `prettierd`, `prettier`, `stylua`, `js-debug-adapter`,
-`sql-formatter`.
+`bash-language-server`, `marksman`, `prettierd`, `prettier`, `stylua`,
+`js-debug-adapter`, `sql-formatter`.
 
 ## Installation
 
@@ -88,27 +88,27 @@ the `http/` collections in this repository.
 
 ## What's inside
 
-| Area                    | Tooling                                                                                                                                                                      |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Plugin manager          | lazy.nvim, versions pinned by `nvim/lazy-lock.json`                                                                                                                          |
-| Colorscheme and UI      | catppuccin, lualine, bufferline, which-key, indent-blankline, nvim-web-devicons, statuscol.nvim (diagnostics and git signs on either side of the line numbers)               |
-| LSP                     | Neovim's client with nvim-lspconfig: vtsls, ESLint, lua_ls, jsonls (+ SchemaStore), yamlls, bashls, docker-language-server, dockerls; Mason and mason-lspconfig install them |
-| Completion and snippets | blink.cmp, LuaSnip, friendly-snippets, nvim-autopairs                                                                                                                        |
-| Formatting              | conform.nvim with prettierd / prettier, stylua and sql-formatter                                                                                                             |
-| Treesitter              | nvim-treesitter (`main`), nvim-treesitter-textobjects, nvim-treesitter-context                                                                                               |
-| Picker                  | fzf-lua, also behind `vim.ui.select`                                                                                                                                         |
-| Files                   | neo-tree (project tree), oil.nvim (directory as an editable buffer)                                                                                                          |
-| Code structure          | aerial (symbol tree), dropbar (breadcrumbs in the status line), nvim-origami (fold line counts, auto-folded imports and comments)                                            |
-| Git                     | gitsigns, lazygit (in a float of its own), diffview.nvim, git-conflict.nvim                                                                                                  |
-| Database                | vim-dadbod, vim-dadbod-ui, vim-dadbod-completion                                                                                                                             |
-| HTTP client             | kulala.nvim                                                                                                                                                                  |
-| Debugging               | nvim-dap, nvim-dap-view, nvim-dap-virtual-text, js-debug-adapter                                                                                                             |
-| Tests and coverage      | neotest (jest, vitest adapters), nvim-coverage                                                                                                                               |
-| Problems                | trouble.nvim, todo-comments.nvim                                                                                                                                             |
-| Refactoring             | inc-rename.nvim, refactoring.nvim, multicursor.nvim                                                                                                                          |
-| Sessions                | auto-session                                                                                                                                                                 |
-| Spelling                | codebook — a language server                                                                                                                                                 |
-| Markdown                | render-markdown.nvim (headings, tables, callouts drawn in the buffer)                                                                                                        |
+| Area                    | Tooling                                                                                                                                                                                |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plugin manager          | lazy.nvim, versions pinned by `nvim/lazy-lock.json`                                                                                                                                    |
+| Colorscheme and UI      | catppuccin, lualine, bufferline, which-key, indent-blankline, nvim-web-devicons, statuscol.nvim (diagnostics and git signs on either side of the line numbers)                         |
+| LSP                     | Neovim's client with nvim-lspconfig: vtsls, ESLint, lua_ls, jsonls (+ SchemaStore), yamlls, bashls, docker-language-server, dockerls, marksman; Mason and mason-lspconfig install them |
+| Completion and snippets | blink.cmp, LuaSnip, friendly-snippets, nvim-autopairs                                                                                                                                  |
+| Formatting              | conform.nvim with prettierd / prettier, stylua and sql-formatter                                                                                                                       |
+| Treesitter              | nvim-treesitter (`main`), nvim-treesitter-textobjects, nvim-treesitter-context                                                                                                         |
+| Picker                  | fzf-lua, also behind `vim.ui.select`                                                                                                                                                   |
+| Files                   | neo-tree (project tree), oil.nvim (directory as an editable buffer)                                                                                                                    |
+| Code structure          | aerial (symbol tree), dropbar (breadcrumbs in the status line), nvim-origami (fold line counts, auto-folded imports and comments)                                                      |
+| Git                     | gitsigns, lazygit (in a float of its own), diffview.nvim, git-conflict.nvim                                                                                                            |
+| Database                | vim-dadbod, vim-dadbod-ui, vim-dadbod-completion                                                                                                                                       |
+| HTTP client             | kulala.nvim                                                                                                                                                                            |
+| Debugging               | nvim-dap, nvim-dap-view, nvim-dap-virtual-text, js-debug-adapter                                                                                                                       |
+| Tests and coverage      | neotest (jest, vitest adapters), nvim-coverage                                                                                                                                         |
+| Problems                | trouble.nvim, todo-comments.nvim                                                                                                                                                       |
+| Refactoring             | inc-rename.nvim, refactoring.nvim, multicursor.nvim                                                                                                                                    |
+| Sessions                | auto-session                                                                                                                                                                           |
+| Spelling                | codebook — a language server                                                                                                                                                           |
+| Markdown                | render-markdown.nvim (headings, tables, callouts drawn in the buffer), marksman (links and anchors)                                                                                    |
 
 ## Configuration structure
 
@@ -854,6 +854,13 @@ when "cleaned up".
   boundaries: `after/ftplugin/markdown.lua` turns `'wrap'` and `'linebreak'` on
   for the window showing the buffer, while every other filetype keeps the
   global `wrap = false`.
+- **marksman knows the links of `.md` files.** `gd` on `[text](#heading)` or
+  `[text](other.md#heading)` jumps to the heading, `grr` on a heading lists
+  the links to it, completion inside `(#` offers the headings, and a link to a
+  missing file or heading is a warning. Its config is nvim-lspconfig's own
+  (`marksman server`, root at `.marksman.toml` or `.git`); it reads Markdown
+  only and runs nothing from the project, so it is not behind the trust check.
+  Its document symbols are the headings, which aerial now takes from it.
 - **lazygit runs in a floating terminal of `core/lazygit.lua`**, not in
   lazygit.nvim: that plugin builds a shell command from the path of the
   current file on every start, so a file reached through a symlink whose
