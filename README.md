@@ -842,18 +842,19 @@ when "cleaned up".
   versions flood with errors) and moves keys that would shadow global groups:
   `<leader>e` / `<leader>b` → `<localleader>e` / `<localleader>b`, conflict
   choices → `<leader>gx…`, `<C-A-d>` → `<localleader>d`.
-- **render-markdown.nvim draws `.md` buffers** and wraps a table wider than
-  the window inside its cells (`pipe_table.wrap`): it hides the table's lines
-  and draws the wrapped table in virtual lines, so it works with `'wrap'` off.
-  The raw text comes back on the line under the cursor. Every documented option
-  is written out at its default except `latex.enabled`, which is off: neither
-  the latex parser nor `utftex` / `latex2text` is installed, and the health
-  check would warn about them. Its glyphs sit in `icons.markdown`; the border
-  characters of tables, headings and code blocks stay in the settings file.
-  `<leader>um` switches the rendering off and on. Markdown text wraps at word
-  boundaries: `after/ftplugin/markdown.lua` turns `'wrap'` and `'linebreak'` on
-  for the window showing the buffer, while every other filetype keeps the
-  global `wrap = false`.
+- **render-markdown.nvim draws `.md` buffers** and wraps a table wider than the
+  window inside its cells (`pipe_table.wrap`): it hides the table's lines and
+  draws the wrapped table in virtual lines, so it works with `'wrap'` off. The
+  raw text comes back on the line under the cursor. `pipe_table.grid` draws a
+  line between body rows; it came after release 8.14.0, so the lock pins a
+  `main` commit. Every other documented option is written out at its default
+  except `latex.enabled`, which is off: neither the latex parser nor `utftex` /
+  `latex2text` is installed, and the health check would warn about them. Its
+  glyphs sit in `icons.markdown`; the border characters of tables, headings and
+  code blocks stay in the settings file. `<leader>um` switches the rendering off
+  and on. Markdown text wraps at word boundaries: `after/ftplugin/markdown.lua`
+  turns `'wrap'` and `'linebreak'` on for the window showing the buffer, while
+  every other filetype keeps the global `wrap = false`.
 - **marksman knows the links of `.md` files.** `gd` on `[text](#heading)` or
   `[text](other.md#heading)` jumps to the heading, `grr` on a heading lists
   the links to it, completion inside `(#` offers the headings, and a link to a
