@@ -40,8 +40,8 @@ tests, database and HTTP clients into a single keyboard-driven workflow.
 
 `vtsls`, `eslint-lsp`, `lua-language-server`, `json-lsp`, `yaml-language-server`,
 `docker-language-server`, `dockerfile-language-server`, `codebook`,
-`bash-language-server`, `prettierd`, `prettier`, `stylua`, `js-debug-adapter`,
-`sql-formatter`.
+`bash-language-server`, `marksman`, `prettierd`, `prettier`, `stylua`,
+`js-debug-adapter`, `sql-formatter`.
 
 ## Installation
 
@@ -88,27 +88,27 @@ the `http/` collections in this repository.
 
 ## What's inside
 
-| Area                    | Tooling                                                                                                                                                                      |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Plugin manager          | lazy.nvim, versions pinned by `nvim/lazy-lock.json`                                                                                                                          |
-| Colorscheme and UI      | catppuccin, lualine, bufferline, which-key, indent-blankline, nvim-web-devicons, statuscol.nvim (diagnostics and git signs on either side of the line numbers)               |
-| LSP                     | Neovim's client with nvim-lspconfig: vtsls, ESLint, lua_ls, jsonls (+ SchemaStore), yamlls, bashls, docker-language-server, dockerls; Mason and mason-lspconfig install them |
-| Completion and snippets | blink.cmp, LuaSnip, friendly-snippets, nvim-autopairs                                                                                                                        |
-| Formatting              | conform.nvim with prettierd / prettier, stylua and sql-formatter                                                                                                             |
-| Treesitter              | nvim-treesitter (`main`), nvim-treesitter-textobjects, nvim-treesitter-context                                                                                               |
-| Picker                  | fzf-lua, also behind `vim.ui.select`                                                                                                                                         |
-| Files                   | neo-tree (project tree), oil.nvim (directory as an editable buffer)                                                                                                          |
-| Code structure          | aerial (symbol tree), dropbar (breadcrumbs in the status line), nvim-origami (fold line counts, auto-folded imports and comments)                                            |
-| Git                     | gitsigns, lazygit (in a float of its own), diffview.nvim, git-conflict.nvim                                                                                                  |
-| Database                | vim-dadbod, vim-dadbod-ui, vim-dadbod-completion                                                                                                                             |
-| HTTP client             | kulala.nvim                                                                                                                                                                  |
-| Debugging               | nvim-dap, nvim-dap-view, nvim-dap-virtual-text, js-debug-adapter                                                                                                             |
-| Tests and coverage      | neotest (jest, vitest adapters), nvim-coverage                                                                                                                               |
-| Problems                | trouble.nvim, todo-comments.nvim                                                                                                                                             |
-| Refactoring             | inc-rename.nvim, refactoring.nvim, multicursor.nvim                                                                                                                          |
-| Sessions                | auto-session                                                                                                                                                                 |
-| Spelling                | codebook — a language server                                                                                                                                                 |
-| Markdown                | render-markdown.nvim (headings, tables, callouts drawn in the buffer)                                                                                                        |
+| Area                    | Tooling                                                                                                                                                                                |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plugin manager          | lazy.nvim, versions pinned by `nvim/lazy-lock.json`                                                                                                                                    |
+| Colorscheme and UI      | catppuccin, lualine, bufferline, which-key, indent-blankline, nvim-web-devicons, statuscol.nvim (diagnostics and git signs on either side of the line numbers)                         |
+| LSP                     | Neovim's client with nvim-lspconfig: vtsls, ESLint, lua_ls, jsonls (+ SchemaStore), yamlls, bashls, docker-language-server, dockerls, marksman; Mason and mason-lspconfig install them |
+| Completion and snippets | blink.cmp, LuaSnip, friendly-snippets, nvim-autopairs                                                                                                                                  |
+| Formatting              | conform.nvim with prettierd / prettier, stylua and sql-formatter                                                                                                                       |
+| Treesitter              | nvim-treesitter (`main`), nvim-treesitter-textobjects, nvim-treesitter-context                                                                                                         |
+| Picker                  | fzf-lua, also behind `vim.ui.select`                                                                                                                                                   |
+| Files                   | neo-tree (project tree), oil.nvim (directory as an editable buffer)                                                                                                                    |
+| Code structure          | aerial (symbol tree), dropbar (breadcrumbs in the status line), nvim-origami (fold line counts, auto-folded imports and comments)                                                      |
+| Git                     | gitsigns, lazygit (in a float of its own), diffview.nvim, git-conflict.nvim                                                                                                            |
+| Database                | vim-dadbod, vim-dadbod-ui, vim-dadbod-completion                                                                                                                                       |
+| HTTP client             | kulala.nvim                                                                                                                                                                            |
+| Debugging               | nvim-dap, nvim-dap-view, nvim-dap-virtual-text, js-debug-adapter                                                                                                                       |
+| Tests and coverage      | neotest (jest, vitest adapters), nvim-coverage                                                                                                                                         |
+| Problems                | trouble.nvim, todo-comments.nvim                                                                                                                                                       |
+| Refactoring             | inc-rename.nvim, refactoring.nvim, multicursor.nvim                                                                                                                                    |
+| Sessions                | auto-session                                                                                                                                                                           |
+| Spelling                | codebook — a language server                                                                                                                                                           |
+| Markdown                | render-markdown.nvim (headings, tables, callouts drawn in the buffer), marksman (links and anchors)                                                                                    |
 
 ## Configuration structure
 
@@ -293,6 +293,19 @@ comments. Mason installs it automatically.
   words come from codebook's own diagnostics and from the path check below,
   taken from the buffer text the diagnostic covers, so a sub-word of a
   `camelCase` identifier is added as the checker flagged it.
+- **`<leader>cW` rebuilds the project dictionary from the whole project.** It
+  empties `words` in `.codebook/words.toml` (every other key stays), runs the
+  `<leader>xs` scan without opening its list, writes every word it found as the
+  new `words` and clears the `<leader>xs` list. Words the code no longer uses
+  leave the dictionary; the notice counts the words added and removed. Open
+  buffers are checked from their text, not from the hints they already show,
+  which the old dictionary produced. codebook rereads its config only when it
+  checks a file and at most every five seconds, so the scan waits until a probe
+  document, `.codebook-probe.md` holding the old words, gets flagged, or eight
+  seconds pass; after the write it waits the same way for the new words to stop
+  being flagged, since the reload rechecks every open buffer and clears the
+  hints the empty dictionary left there. Pressing the key again while it waits
+  or scans, or a failed scan, puts the old file back unchanged.
 - **`<leader>xs` checks the whole project.** Every file codebook handles goes
   into the quickfix list "Spelling issues", opened in Trouble with the cursor in
   it, and neo-tree shows `󰓆 N` behind every file and every collapsed folder
@@ -314,7 +327,7 @@ comments. Mason installs it automatically.
   ```
   ● Possible spelling issues (3):
   qwe, asd, zxc.
-  <leader>cw adds all of them to the dictionary
+  <leader>cw adds all of them to the dictionary, <leader>cW rebuilds it from the project
   ```
 
   The word keeps its underline and its sign in the status column, so where it
@@ -380,15 +393,16 @@ when "cleaned up".
   the `getcwd()` in it follows the root of neo-tree: the tree's `cwd_target`
   points the tab's directory at the root it shows, so `.` on a folder renames
   the tab as well.
-- **Only `x` / `X` put deleted text on the clipboard.** `'clipboard'` is
+- **Only Visual mode puts deleted text on the clipboard.** `'clipboard'` is
   `unnamedplus`, so every delete would otherwise replace the system clipboard.
-  `d`, `D`, `c`, `C`, `s` and `S` (Normal and Visual mode) write to the black
-  hole register instead; `y` copies and `x` / `X` cut: `x` on a selection cuts
-  it, `Vx` cuts a line, and `xp` still swaps two characters. The keymaps are
-  `expr` mappings that add `"_` only when no register was given, so `"add` still
-  fills register `a`; an explicit `"+` or `"*` looks the same as no register and
-  goes to the black hole too. In oil a file is moved with `Vx` and `p`: after
-  `dd`, `p` would paste the clipboard as a new file name.
+  In Normal mode `d`, `D`, `c`, `C`, `s`, `S`, `x` and `X` write to the black
+  hole register instead, so `xp` no longer swaps two characters; in Visual mode
+  they keep Neovim's behavior and cut the selection: `Vd` cuts a line, `y`
+  copies. The keymaps are `expr` mappings that add `"_` only when no register
+  was given, so `"add` still fills register `a`; an explicit `"+` or `"*` looks
+  the same as no register and goes to the black hole too. In oil a file is
+  moved with `Vd` and `p`: after `dd`, `p` would paste the clipboard as a new
+  file name.
 - **`<leader>w` writes every named buffer.** `:wall` writes them as well, but it
   ends with `E141: No file name for buffer N` as soon as a buffer that was never
   saved is open. `write_all()` in `core/keymaps.lua` walks the buffer list
@@ -410,7 +424,7 @@ when "cleaned up".
   wipes the unnamed buffer it started from, and finding it already gone ends the
   restore with `E517: No buffers were wiped out`, which makes auto-session turn
   off its automatic saving for the rest of that session.
-- **`<leader>a` restarts Neovim with `:restart!`, not `:restart`.** Neovim 0.12
+- **`<leader>A` restarts Neovim with `:restart!`, not `:restart`.** Neovim 0.12
   starts a new server with the same arguments and reattaches the terminal UI, so
   the configuration is read again without leaving the shell, and `'confirm'`
   turns an unsaved buffer into a "Save changes?" prompt rather than a silent
@@ -544,8 +558,8 @@ when "cleaned up".
   pass repeats on dynamic capability registration: docker-language-server
   registers rename about three seconds after attaching.
 - **`grn`, `<leader>cr` and `<leader>rn` are one rename** with inc-rename's
-  preview; `gd`, `gri` and `grt` open fzf-lua pickers, while `grr` opens Trouble —
-  a list that stays open is easier to walk through than a picker.
+  preview; `gd`, `grr`, `gri` and `grt` open fzf-lua pickers, one window for
+  every LSP jump; `<leader>xr` keeps the references open in Trouble instead.
 - **`<leader>ca` and `gra` leave out disabled code actions.** Neovim lists them
   when the menu is invoked by hand, marked `(disabled)`, and choosing one only
   shows the reason. fzf-lua's preview sends `codeAction/resolve` for each action
@@ -562,6 +576,15 @@ when "cleaned up".
   here, as it treats the directory of the `tsconfig.json` as the project and
   drops the aliases of `libs/` with it. The value reaches completion,
   `<leader>cM` and the import rewrite on a file move as well.
+- **`<leader>co` sorts type-only named imports last**
+  (`organizeImports.typeOrder = "last"`): `import { B, Z, type A, type Y }`.
+  tsserver's default, `auto`, takes the order from the file and would keep a
+  list already sorted by name.
+- **Renaming an imported symbol renames its declaration**
+  (`useAliasesForRenames = false`). tsserver's default renames only the local
+  name, writing `import { foo as bar }`, and turns a shorthand property into
+  `{ foo: bar }`; now `<leader>rn` at a use site renames the export and every
+  reference to it, shorthand properties included.
 - **Docker files get two servers.** docker-language-server lints Dockerfiles
   through BuildKit but answers completion and hover with nothing, so dockerls
   supplies those; `removeOverlappingIssues` keeps their diagnostics from
@@ -691,7 +714,7 @@ when "cleaned up".
   that queue meanwhile. The progress is a `progress-message` (`nvim_echo` with
   `kind = "progress"`); pressing the key again cancels the outstanding requests
   and closes the open document. The result becomes the quickfix list
-  "Unused symbols", opened in Trouble with the cursor in it, as `grr` does —
+  "Unused symbols", opened in Trouble with the cursor in it —
   unless the scan ends while you type in insert or command-line mode, where a
   jump would take the keys — and neo-tree's filesystem shows `○ N` in
   `UnusedSign` behind every file and every collapsed folder holding some. That
@@ -718,11 +741,12 @@ when "cleaned up".
   `vim.diagnostic.count()` and the status line would keep showing it.
   `exit_timeout = 500`, because the server never exits on its own.
 - **Adding a word never writes through a link.** Every codebook command that
-  writes the project dictionary (`<leader>cw`, "Add to dictionary", "Add current
-  file to ignore list") is refused, with a notice, when `.codebook` or
-  `words.toml` under the project root is a symbolic link: codebook would write
-  `words = [...]` over whatever file it points at, `~/.bashrc` included. "Add to
-  global dictionary" writes the user's own file and is not checked.
+  writes the project dictionary (`<leader>cw`, `<leader>cW`, "Add to
+  dictionary", "Add current file to ignore list") is refused, with a notice,
+  when `.codebook` or `words.toml` under the project root is a symbolic link:
+  codebook would write `words = [...]` over whatever file it points at,
+  `~/.bashrc` included. "Add to global dictionary" writes the user's own file
+  and is not checked.
 - **The project dictionary reaches codebook as an absolute path.** The server
   takes it in `initializationOptions.configPath`, and 0.3.42 resolves a relative
   value against its own working directory instead of the project root, so the
@@ -804,6 +828,12 @@ when "cleaned up".
   (its README says `enabled_commands`); with js-debug every value gets the
   "changed" highlight, because js-debug hands out a new frame id on every stop.
   nvim-dap-view's own virtual text stays off, so values don't show twice.
+  `<leader>da` and "Attach: running node --inspect" list the `node` processes
+  started with `--inspect`, take the port from that flag (`nest start --debug
+  9230` gives `--inspect=9230`) and attach to `127.0.0.1:<port>` with
+  `restart`, so a `--watch` rebuild reconnects. An attach by process id does
+  not work: js-debug sends the process SIGUSR1 and dials `localhost:9229`, the
+  default port, which resolves to `::1` while the inspector listens on IPv4.
 - **git-conflict's `disable_diagnostics` is off:** it calls
   `vim.diagnostic.disable()`, which Neovim 0.12 no longer has, so the config
   switches diagnostics off itself. Its highlights need a background color, or
@@ -812,18 +842,26 @@ when "cleaned up".
   versions flood with errors) and moves keys that would shadow global groups:
   `<leader>e` / `<leader>b` → `<localleader>e` / `<localleader>b`, conflict
   choices → `<leader>gx…`, `<C-A-d>` → `<localleader>d`.
-- **render-markdown.nvim draws `.md` buffers** and wraps a table wider than
-  the window inside its cells (`pipe_table.wrap`): it hides the table's lines
-  and draws the wrapped table in virtual lines, so it works with `'wrap'` off.
-  The raw text comes back on the line under the cursor. Every documented option
-  is written out at its default except `latex.enabled`, which is off: neither
-  the latex parser nor `utftex` / `latex2text` is installed, and the health
-  check would warn about them. Its glyphs sit in `icons.markdown`; the border
-  characters of tables, headings and code blocks stay in the settings file.
-  `<leader>um` switches the rendering off and on. Markdown text wraps at word
-  boundaries: `after/ftplugin/markdown.lua` turns `'wrap'` and `'linebreak'` on
-  for the window showing the buffer, while every other filetype keeps the
-  global `wrap = false`.
+- **render-markdown.nvim draws `.md` buffers** and wraps a table wider than the
+  window inside its cells (`pipe_table.wrap`): it hides the table's lines and
+  draws the wrapped table in virtual lines, so it works with `'wrap'` off. The
+  raw text comes back on the line under the cursor. `pipe_table.grid` draws a
+  line between body rows; it came after release 8.14.0, so the lock pins a
+  `main` commit. Every other documented option is written out at its default
+  except `latex.enabled`, which is off: neither the latex parser nor `utftex` /
+  `latex2text` is installed, and the health check would warn about them. Its
+  glyphs sit in `icons.markdown`; the border characters of tables, headings and
+  code blocks stay in the settings file. `<leader>um` switches the rendering off
+  and on. Markdown text wraps at word boundaries: `after/ftplugin/markdown.lua`
+  turns `'wrap'` and `'linebreak'` on for the window showing the buffer, while
+  every other filetype keeps the global `wrap = false`.
+- **marksman knows the links of `.md` files.** `gd` on `[text](#heading)` or
+  `[text](other.md#heading)` jumps to the heading, `grr` on a heading lists
+  the links to it, completion inside `(#` offers the headings, and a link to a
+  missing file or heading is a warning. Its config is nvim-lspconfig's own
+  (`marksman server`, root at `.marksman.toml` or `.git`); it reads Markdown
+  only and runs nothing from the project, so it is not behind the trust check.
+  Its document symbols are the headings, which aerial now takes from it.
 - **lazygit runs in a floating terminal of `core/lazygit.lua`**, not in
   lazygit.nvim: that plugin builds a shell command from the path of the
   current file on every start, so a file reached through a symlink whose
@@ -886,8 +924,13 @@ when "cleaned up".
   opens a node (a folder expands, a file opens), `h` closes it together with
   every node opened inside it (`close_all_subnodes`, not `close_node`, so a
   folder always reopens collapsed and `z` stays the way to fold the whole
-  tree), `.` toggles hidden files, `H` toggles the preview, `J` / `K` scroll
-  it and `L` focuses it. `d` moves a node to the trash and `D` removes it for
+  tree), `O` opens a folder with every folder below it, `.` toggles hidden
+  files, `H` toggles the preview, `J` / `K` scroll it and `L` focuses it.
+  In the file tree `O` does not use neo-tree's `expand_all_subnodes` as is:
+  that reads the whole subtree from disk, hidden `node_modules` and `.git`
+  included. It loads one level at a time and goes down only into folders the
+  tree shows, so a hidden folder stays unread until `.` shows it. `d` moves a
+  node to the trash and `D` removes it for
   good: the key that can be taken back is the lower-case one, and `u` (which
   undoes a trash and nothing else) and `U` (restore from the trash) follow
   `d`. On Linux the trash is `gio trash` or, without it, neo-tree's own
@@ -992,14 +1035,7 @@ when "cleaned up".
   files opened later are folded.
 - **Trouble:** `<leader>xX` leaves out diagnostics from TypeScript's library
   sources (lib.dom.d.ts alone brings some eighty hints); the LSP lists report an
-  empty result, so `grr` on an unreferenced symbol is not silent. `grr` opens
-  the references folded to one line per file (`zo` / `zR` unfold them): it calls
-  trouble's `fold_close_all` and `fold_reduce`, which wait for the first render,
-  since trouble overrides a `foldlevel` given in `win.wo` with its own `99`. The
-  list does not refresh by itself (`auto_refresh = false` for `lsp_references`):
-  trouble would query the symbol under the cursor again after every jump, drop
-  the reference just opened and add files unfolded. `r` still refreshes it by
-  hand, and the files that brings in arrive unfolded.
+  empty result, so `<leader>xr` on an unreferenced symbol is not silent.
 - **refactoring.nvim** keys are operators (`expr` mappings), except the menu of
   all refactors: opening a window while an `expr` mapping is evaluated fails
   with E565.

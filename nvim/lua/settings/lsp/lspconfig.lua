@@ -12,6 +12,7 @@ M.servers = {
   "codebook",
   "docker_language_server",
   "dockerls",
+  "marksman",
 }
 
 local function load_server_configs()
@@ -44,7 +45,7 @@ M.keys = {
   { "<leader>ll", "<cmd>Lazy<CR>", desc = "Lazy" },
   { "<leader>lm", "<cmd>Mason<CR>", desc = "Mason" },
   { "<leader>li", "<cmd>checkhealth vim.lsp<CR>", desc = "LSP clients" },
-  { "<leader>lr", "<cmd>lsp restart<CR>", desc = "Restart LSP" },
+  { "<leader>a", "<cmd>lsp restart<CR>", desc = "Restart LSP" },
   { "<leader>lc", "<cmd>checkhealth<CR>", desc = "Check health" },
   { "<leader>lp", "<cmd>Lazy profile<CR>", desc = "Lazy profile" },
   { "<leader>lu", "<cmd>Lazy update<CR>", desc = "Lazy update" },

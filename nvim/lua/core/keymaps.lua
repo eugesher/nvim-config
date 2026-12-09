@@ -32,11 +32,25 @@ local function write_all()
   vim.notify(("%d buffer%s written"):format(written, written == 1 and "" or "s"))
 end
 
+local function yank_path_lines(modifier)
+  return function()
+    local first, last = vim.fn.line("v"), vim.fn.line(".")
+    if first > last then
+      first, last = last, first
+    end
+    local range = first == last and tostring(first) or first .. "-" .. last
+    vim.fn.setreg("+", vim.fn.expand("%" .. modifier) .. ":" .. range)
+    vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "n", false)
+  end
+end
+
 map("n", "<leader>w", write_all, "Write all buffers")
 map("n", "<leader>Q", "<cmd>qa<CR>", "Quit all")
-map("n", "<leader>a", "<cmd>restart!<CR>", "Restart Neovim")
-map("n", "<leader>by", '<cmd>let @+ = expand("%")<CR>', "Yank buffer path")
+map("n", "<leader>A", "<cmd>restart!<CR>", "Restart Neovim")
+map("n", "<leader>by", '<cmd>let @+ = expand("%:.")<CR>', "Yank buffer path")
+map("x", "<leader>by", yank_path_lines(":."), "Yank buffer path:lines")
 map("n", "<leader>bY", '<cmd>let @+ = expand("%:p:~")<CR>', "Yank buffer full path")
+map("x", "<leader>bY", yank_path_lines(":p:~"), "Yank buffer full path:lines")
 map("n", "<leader>gg", function()
   require("core.lazygit").open()
 end, "Lazygit")
@@ -63,16 +77,14 @@ map("n", "<C-u>", "<C-u>zz", "Half page up (centered)")
 map("x", "<", "<gv", "Indent left, keep selection")
 map("x", ">", ">gv", "Indent right, keep selection")
 map("x", "p", "P", "Paste without overwriting the register")
-map_keep_clipboard({ "n", "x" }, "d", "Delete (keeps clipboard)")
+map_keep_clipboard("n", "d", "Delete (keeps clipboard)")
 map_keep_clipboard("n", "D", "Delete to end of line (keeps clipboard)")
-map_keep_clipboard("x", "D", "Delete lines (keeps clipboard)")
-map_keep_clipboard({ "n", "x" }, "c", "Change (keeps clipboard)")
+map_keep_clipboard("n", "c", "Change (keeps clipboard)")
 map_keep_clipboard("n", "C", "Change to end of line (keeps clipboard)")
-map_keep_clipboard("x", "C", "Change lines, block to end of line (keeps clipboard)")
 map_keep_clipboard("n", "s", "Substitute character (keeps clipboard)")
-map_keep_clipboard("x", "s", "Change selection (keeps clipboard)")
 map_keep_clipboard("n", "S", "Substitute line (keeps clipboard)")
-map_keep_clipboard("x", "S", "Change lines (keeps clipboard)")
+map_keep_clipboard("n", "x", "Delete character (keeps clipboard)")
+map_keep_clipboard("n", "X", "Delete character before cursor (keeps clipboard)")
 map("n", "<A-j>", "<cmd>silent! execute 'move .+' . v:count1<CR>==", "Move line down")
 map("n", "<A-k>", "<cmd>silent! execute 'move .-' . (v:count1 + 1)<CR>==", "Move line up")
 map(

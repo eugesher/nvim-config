@@ -42,7 +42,7 @@ local function add_lowercase(command, ctx)
   local client = assert(vim.lsp.get_client_by_id(ctx.client_id))
   local arguments = {}
   for _, argument in ipairs(command.arguments or {}) do
-    arguments[#arguments + 1] = type(argument) == "string" and argument:lower() or argument
+    arguments[#arguments + 1] = type(argument) == "string" and vim.fn.tolower(argument) or argument
   end
   client:request(
     "workspace/executeCommand",
@@ -130,7 +130,7 @@ local function unknown_words(bufnr, client)
         diagnostic.end_col,
         {}
       )
-      local word = ok and table.concat(lines):lower() or ""
+      local word = ok and vim.fn.tolower(table.concat(lines)) or ""
       if word ~= "" and not seen[word] then
         seen[word] = true
         words[#words + 1] = word
@@ -139,6 +139,57 @@ local function unknown_words(bufnr, client)
   end
   table.sort(words)
   return words
+end
+
+local function read_file(path)
+  local file = io.open(path, "r")
+  if not file then
+    return nil
+  end
+  local text = file:read("*a")
+  file:close()
+  return text
+end
+
+local function write_file(path, text)
+  vim.fn.mkdir(vim.fs.dirname(path), "p")
+  local file = assert(io.open(path, "w"))
+  file:write(text)
+  file:close()
+end
+
+local function words_array(text)
+  local head = text:match("^()words%s*=%s*%[") or text:match("\n()words%s*=%s*%[")
+  if not head then
+    return nil
+  end
+  local open = text:find("[", head, true)
+  local _, close = text:find("%b[]", open)
+  return head, close
+end
+
+local function dictionary_words(text)
+  local head, close = words_array(text or "")
+  local words = {}
+  if head then
+    for word in text:sub(head, close):gmatch('"(.-)"') do
+      words[word] = true
+    end
+  end
+  return words
+end
+
+local function with_words(text, words)
+  text = text or ""
+  local quoted = vim.tbl_map(function(word)
+    return ('    "%s",'):format((word:gsub('[\\"]', "\\%0")))
+  end, words)
+  local entry = #words == 0 and "words = []" or "words = [\n" .. table.concat(quoted, "\n") .. "\n]"
+  local head, close = words_array(text)
+  if not head then
+    return entry .. "\n" .. text
+  end
+  return text:sub(1, head - 1) .. entry .. text:sub(close + 1)
 end
 
 function M.add_buffer_words()
@@ -164,8 +215,105 @@ function M.add_buffer_words()
   vim.notify("codebook: added " .. #words .. " word(s) to the project dictionary")
 end
 
+local function project_words(results)
+  local seen, words = {}, {}
+  for _, items in pairs(results) do
+    for _, item in ipairs(items) do
+      local word = vim.fn.tolower(item.user_data and item.user_data.word or "")
+      if word ~= "" and not seen[word] then
+        seen[word] = true
+        words[#words + 1] = word
+      end
+    end
+  end
+  table.sort(words)
+  return words, seen
+end
+
+local rewriting
+
+function M.rewrite_dictionary()
+  if rewriting then
+    rewriting()
+    return
+  end
+  if spelling.project_scanning() then
+    spelling.cancel_project()
+    return
+  end
+  local client = vim.lsp.get_clients({ bufnr = 0, name = "codebook" })[1]
+  if not client then
+    vim.notify("codebook: not attached to this buffer", vim.log.levels.WARN)
+    return
+  end
+  local path = project_dictionary(client.root_dir)
+  if not path or not writable_dictionary(client) then
+    return
+  end
+  local original = read_file(path)
+  local before = dictionary_words(original)
+  local function restore()
+    rewriting = nil
+    if original then
+      write_file(path, original)
+    else
+      os.remove(path)
+    end
+    vim.notify("codebook: project dictionary left as it was")
+  end
+  local function rewrite(results)
+    rewriting = nil
+    if not results then
+      restore()
+      return
+    end
+    local words, seen = project_words(results)
+    write_file(path, with_words(original, words))
+    spelling.clear_project()
+    spelling.wait_for_dictionary(client, words, false, function() end)
+    local added, removed = 0, 0
+    for word in pairs(seen) do
+      added = added + (before[word] and 0 or 1)
+    end
+    for word in pairs(before) do
+      removed = removed + (seen[word] and 0 or 1)
+    end
+    vim.notify(
+      ("codebook: project dictionary rewritten, %d word(s): %d added, %d removed"):format(
+        #words,
+        added,
+        removed
+      )
+    )
+  end
+  write_file(path, with_words(original, {}))
+  if next(before) then
+    vim.notify("codebook: waiting for the server to reload the project dictionary")
+  end
+  local stop_waiting
+  rewriting = function()
+    if stop_waiting then
+      stop_waiting()
+    else
+      spelling.cancel_project()
+    end
+  end
+  stop_waiting = spelling.wait_for_dictionary(client, vim.tbl_keys(before), true, function(reloaded)
+    stop_waiting = nil
+    if not reloaded then
+      restore()
+      return
+    end
+    spelling.scan_project({ fresh = true, done = rewrite })
+    if not spelling.project_scanning() then
+      restore()
+    end
+  end)
+end
+
 function M.keymaps(_, _, map)
   map("n", "<leader>cw", M.add_buffer_words, "Add unknown words to dictionary")
+  map("n", "<leader>cW", M.rewrite_dictionary, "Rewrite dictionary from the project's words")
 end
 
 return M

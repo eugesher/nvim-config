@@ -128,6 +128,7 @@ M.opts = {
     border_prefix = false,
     above = "▄",
     below = "▀",
+    show_underline = false,
     backgrounds = {
       "RenderMarkdownH1Bg",
       "RenderMarkdownH2Bg",
@@ -274,6 +275,7 @@ M.opts = {
     preset = "none",
     cell = "padded",
     wrap = true,
+    grid = true,
     cell_offset = function()
       return 0
     end,
@@ -281,6 +283,7 @@ M.opts = {
     min_width = 0,
     border = { "┌", "┬", "┐", "├", "┼", "┤", "└", "┴", "┘", "│", "─" },
     border_enabled = true,
+    border_priority = nil,
     border_virtual = false,
     alignment_indicator = "━",
     head = "RenderMarkdownTableHead",

@@ -6,8 +6,9 @@ cover the whole configuration, and two scripts keep them and the scheme honest.
 Both read the installed config (`~/.config/nvim`), so run `./install.sh` first:
 
 - **`nvim --headless -l scripts/audit-keymaps.lua`** loads every plugin, opens a
-  `.ts`, `.lua`, `.sql`, `.http`, `.yml` and `Dockerfile` buffer with their
-  language servers attached, and checks every keymap: a key defined twice or
+  `.ts`, `.lua`, `.sql`, `.http`, `.yml`, `Dockerfile` and `.md` buffer with
+  their language servers attached, fails when a configured server does not
+  attach to its filetype, and checks every keymap: a key defined twice or
   hiding a global one, two keys sharing one description, a key that is also the
   start of longer ones without being a which-key group, a keymap without a
   description, and the key policy — nothing on Alt but `<A-j>` / `<A-k>`,
@@ -38,124 +39,129 @@ buffer-local (LSP keys appear once a language server is attached)._
 
 ### General
 
-| Keys        | Mode | Description                                          | Buffer |
-| ----------- | ---- | ---------------------------------------------------- | ------ |
-| `<`         | x    | Indent left, keep selection                          |        |
-| `<Esc>`     | n    | Clear search highlight                               |        |
-| `<leader>?` | n    | Buffer keymaps (which-key)                           |        |
-| `<leader>a` | n    | Restart Neovim                                       |        |
-| `<leader>K` | n    | All keymaps (which-key)                              |        |
-| `<leader>Q` | n    | Quit all                                             |        |
-| `<leader>w` | n    | Write all buffers                                    |        |
-| `<M-j>`     | n    | Move line down                                       |        |
-| `<M-j>`     | x    | Move selection down                                  |        |
-| `<M-k>`     | n    | Move line up                                         |        |
-| `<M-k>`     | x    | Move selection up                                    |        |
-| `>`         | x    | Indent right, keep selection                         |        |
-| `a=`        | x o  | Around assignment                                    |        |
-| `aa`        | x o  | Around parameter                                     |        |
-| `ac`        | x o  | Around class                                         |        |
-| `af`        | x o  | Around function                                      |        |
-| `ai`        | x o  | Around conditional                                   |        |
-| `al`        | x o  | Around loop                                          |        |
-| `C`         | n    | Change to end of line (keeps clipboard)              |        |
-| `C`         | x    | Change lines, block to end of line (keeps clipboard) |        |
-| `c`         | n x  | Change (keeps clipboard)                             |        |
-| `D`         | n    | Delete to end of line (keeps clipboard)              |        |
-| `D`         | x    | Delete lines (keeps clipboard)                       |        |
-| `d`         | n x  | Delete (keeps clipboard)                             |        |
-| `i=`        | x o  | Inside assignment                                    |        |
-| `ia`        | x o  | Inside parameter                                     |        |
-| `ic`        | x o  | Inside class                                         |        |
-| `if`        | x o  | Inside function                                      |        |
-| `ii`        | x o  | Inside conditional                                   |        |
-| `il`        | x o  | Inside loop                                          |        |
-| `J`         | n    | Join lines (keep cursor)                             |        |
-| `p`         | x    | Paste without overwriting the register               |        |
-| `S`         | n    | Substitute line (keeps clipboard)                    |        |
-| `S`         | x    | Change lines (keeps clipboard)                       |        |
-| `s`         | n    | Substitute character (keeps clipboard)               |        |
-| `s`         | x    | Change selection (keeps clipboard)                   |        |
+| Keys        | Mode | Description                                      | Buffer |
+| ----------- | ---- | ------------------------------------------------ | ------ |
+| `<`         | x    | Indent left, keep selection                      |        |
+| `<Esc>`     | n    | Clear search highlight                           |        |
+| `<leader>?` | n    | Buffer keymaps (which-key)                       |        |
+| `<leader>A` | n    | Restart Neovim                                   |        |
+| `<leader>a` | n    | Restart LSP                                      |        |
+| `<leader>K` | n    | All keymaps (which-key)                          |        |
+| `<leader>Q` | n    | Quit all                                         |        |
+| `<leader>w` | n    | Write all buffers                                |        |
+| `<M-j>`     | n    | Move line down                                   |        |
+| `<M-j>`     | x    | Move selection down                              |        |
+| `<M-k>`     | n    | Move line up                                     |        |
+| `<M-k>`     | x    | Move selection up                                |        |
+| `>`         | x    | Indent right, keep selection                     |        |
+| `a=`        | x o  | Around assignment                                |        |
+| `aa`        | x o  | Around parameter                                 |        |
+| `ac`        | x o  | Around class                                     |        |
+| `af`        | x o  | Around function                                  |        |
+| `ai`        | x o  | Around conditional                               |        |
+| `al`        | x o  | Around loop                                      |        |
+| `C`         | n    | Change to end of line (keeps clipboard)          |        |
+| `c`         | n    | Change (keeps clipboard)                         |        |
+| `D`         | n    | Delete to end of line (keeps clipboard)          |        |
+| `d`         | n    | Delete (keeps clipboard)                         |        |
+| `i=`        | x o  | Inside assignment                                |        |
+| `ia`        | x o  | Inside parameter                                 |        |
+| `ic`        | x o  | Inside class                                     |        |
+| `if`        | x o  | Inside function                                  |        |
+| `ii`        | x o  | Inside conditional                               |        |
+| `il`        | x o  | Inside loop                                      |        |
+| `J`         | n    | Join lines (keep cursor)                         |        |
+| `p`         | x    | Paste without overwriting the register           |        |
+| `S`         | n    | Substitute line (keeps clipboard)                |        |
+| `s`         | n    | Substitute character (keeps clipboard)           |        |
+| `X`         | n    | Delete character before cursor (keeps clipboard) |        |
+| `x`         | n    | Delete character (keeps clipboard)               |        |
 
 ### Navigation
 
-| Keys         | Mode  | Description                        | Buffer |
-| ------------ | ----- | ---------------------------------- | ------ |
-| `<C-D>`      | n     | Half page down (centered)          |        |
-| `<C-Down>`   | n     | Decrease window height             |        |
-| `<C-H>`      | n     | Go to left window                  |        |
-| `<C-J>`      | n     | Go to lower window                 |        |
-| `<C-K>`      | n     | Go to upper window                 |        |
-| `<C-L>`      | n     | Go to right window                 |        |
-| `<C-Left>`   | n     | Decrease window width              |        |
-| `<C-Right>`  | n     | Increase window width              |        |
-| `<C-U>`      | n     | Half page up (centered)            |        |
-| `<C-Up>`     | n     | Increase window height             |        |
-| `<leader>1`  | n     | Go to buffer 1                     |        |
-| `<leader>2`  | n     | Go to buffer 2                     |        |
-| `<leader>3`  | n     | Go to buffer 3                     |        |
-| `<leader>4`  | n     | Go to buffer 4                     |        |
-| `<leader>5`  | n     | Go to buffer 5                     |        |
-| `<leader>6`  | n     | Go to buffer 6                     |        |
-| `<leader>7`  | n     | Go to buffer 7                     |        |
-| `<leader>8`  | n     | Go to buffer 8                     |        |
-| `<leader>9`  | n     | Go to buffer 9                     |        |
-| `<leader>b<` | n     | Move buffer left                   |        |
-| `<leader>b>` | n     | Move buffer right                  |        |
-| `<leader>ba` | n     | Delete all buffers (keep pinned)   |        |
-| `<leader>bD` | n     | Delete buffer (force)              |        |
-| `<leader>bd` | n     | Delete buffer                      |        |
-| `<leader>bo` | n     | Delete other buffers (keep pinned) |        |
-| `<leader>bP` | n     | Toggle pin                         |        |
-| `<leader>bp` | n     | Pick buffer                        |        |
-| `<leader>bY` | n     | Yank buffer full path              |        |
-| `<leader>by` | n     | Yank buffer path                   |        |
-| `<leader>q`  | n     | Delete buffer                      |        |
-| `[a`         | n x o | Previous parameter                 |        |
-| `[b`         | n     | Previous buffer                    |        |
-| `[f`         | n x o | Previous function                  |        |
-| `[q`         | n     | :cprevious                         |        |
-| `]a`         | n x o | Next parameter                     |        |
-| `]b`         | n     | Next buffer                        |        |
-| `]f`         | n x o | Next function                      |        |
-| `]q`         | n     | :cnext                             |        |
-| `N`          | n     | Previous match (centered)          |        |
-| `n`          | n     | Next match (centered)              |        |
+| Keys         | Mode  | Description                        | Buffer   |
+| ------------ | ----- | ---------------------------------- | -------- |
+| `<C-D>`      | n     | Half page down (centered)          |          |
+| `<C-Down>`   | n     | Decrease window height             |          |
+| `<C-H>`      | n     | Go to left window                  |          |
+| `<C-J>`      | n     | Go to lower window                 |          |
+| `<C-K>`      | n     | Go to upper window                 |          |
+| `<C-L>`      | n     | Go to right window                 |          |
+| `<C-Left>`   | n     | Decrease window width              |          |
+| `<C-Right>`  | n     | Increase window width              |          |
+| `<C-U>`      | n     | Half page up (centered)            |          |
+| `<C-Up>`     | n     | Increase window height             |          |
+| `<leader>1`  | n     | Go to buffer 1                     |          |
+| `<leader>2`  | n     | Go to buffer 2                     |          |
+| `<leader>3`  | n     | Go to buffer 3                     |          |
+| `<leader>4`  | n     | Go to buffer 4                     |          |
+| `<leader>5`  | n     | Go to buffer 5                     |          |
+| `<leader>6`  | n     | Go to buffer 6                     |          |
+| `<leader>7`  | n     | Go to buffer 7                     |          |
+| `<leader>8`  | n     | Go to buffer 8                     |          |
+| `<leader>9`  | n     | Go to buffer 9                     |          |
+| `<leader>b<` | n     | Move buffer left                   |          |
+| `<leader>b>` | n     | Move buffer right                  |          |
+| `<leader>ba` | n     | Delete all buffers (keep pinned)   |          |
+| `<leader>bD` | n     | Delete buffer (force)              |          |
+| `<leader>bd` | n     | Delete buffer                      |          |
+| `<leader>bo` | n     | Delete other buffers (keep pinned) |          |
+| `<leader>bP` | n     | Toggle pin                         |          |
+| `<leader>bp` | n     | Pick buffer                        |          |
+| `<leader>bY` | n     | Yank buffer full path              |          |
+| `<leader>bY` | x     | Yank buffer full path:lines        |          |
+| `<leader>by` | n     | Yank buffer path                   |          |
+| `<leader>by` | x     | Yank buffer path:lines             |          |
+| `<leader>q`  | n     | Delete buffer                      |          |
+| `[[`         | n     | Jump to previous section           | markdown |
+| `[a`         | n x o | Previous parameter                 |          |
+| `[b`         | n     | Previous buffer                    |          |
+| `[f`         | n x o | Previous function                  |          |
+| `[q`         | n     | :cprevious                         |          |
+| `]]`         | n     | Jump to next section               | markdown |
+| `]a`         | n x o | Next parameter                     |          |
+| `]b`         | n     | Next buffer                        |          |
+| `]f`         | n x o | Next function                      |          |
+| `]q`         | n     | :cnext                             |          |
+| `N`          | n     | Previous match (centered)          |          |
+| `n`          | n     | Next match (centered)              |          |
 
 ### LSP / Code
 
-| Keys         | Mode | Description                                           | Buffer                                                 |
-| ------------ | ---- | ----------------------------------------------------- | ------------------------------------------------------ |
-| `<C-W>d`     | n    | Show diagnostics under the cursor                     |                                                        |
-| `<leader>ca` | n x  | Code action                                           | every file buffer                                      |
-| `<leader>cD` | n    | Buffer diagnostics to loclist                         | every file buffer                                      |
-| `<leader>cd` | n    | Line diagnostics                                      | every file buffer                                      |
-| `<leader>cf` | n x  | Format buffer / selection                             |                                                        |
-| `<leader>cL` | n    | Toggle code lenses                                    | lua, typescript, yaml.docker-compose                   |
-| `<leader>cl` | n    | Run code lens                                         | lua, typescript, yaml.docker-compose                   |
-| `<leader>cM` | n x  | Move to file                                          | typescript                                             |
-| `<leader>cm` | n    | Add missing imports                                   | typescript                                             |
-| `<leader>co` | n    | Organize imports                                      | typescript                                             |
-| `<leader>cr` | n    | Rename symbol (live preview)                          | dockerfile, lua, typescript, yaml.docker-compose       |
-| `<leader>cs` | n    | Source actions                                        | typescript                                             |
-| `<leader>cu` | n    | Remove unused imports                                 | typescript                                             |
-| `<leader>cw` | n    | Add unknown words to dictionary                       | http, lua, sql, typescript                             |
-| `[D`         | n    | Jump to the first diagnostic in the current buffer    |                                                        |
-| `[d`         | n    | Jump to the previous diagnostic in the current buffer |                                                        |
-| `[e`         | n    | Previous error                                        |                                                        |
-| `]D`         | n    | Jump to the last diagnostic in the current buffer     |                                                        |
-| `]d`         | n    | Jump to the next diagnostic in the current buffer     |                                                        |
-| `]e`         | n    | Next error                                            |                                                        |
-| `gd`         | n    | Go to definition                                      | dockerfile, lua, typescript, yaml.docker-compose       |
-| `gO`         | n    | vim.lsp.buf.document_symbol()                         |                                                        |
-| `gra`        | n x  | Code action                                           | every file buffer                                      |
-| `gri`        | n    | Implementations                                       | lua, typescript                                        |
-| `grn`        | n    | Rename symbol (live preview)                          | dockerfile, lua, typescript, yaml.docker-compose       |
-| `grr`        | n    | References (Trouble)                                  | lua, typescript                                        |
-| `grt`        | n    | Type definition                                       | lua, typescript                                        |
-| `grx`        | n    | vim.lsp.codelens.run()                                |                                                        |
-| `gs`         | n    | Go to source definition                               | typescript                                             |
-| `K`          | n    | vim.lsp.buf.hover()                                   | dockerfile, http, lua, typescript, yaml.docker-compose |
+| Keys         | Mode | Description                                           | Buffer                                                           |
+| ------------ | ---- | ----------------------------------------------------- | ---------------------------------------------------------------- |
+| `<C-W>d`     | n    | Show diagnostics under the cursor                     |                                                                  |
+| `<leader>ca` | n x  | Code action                                           | every file buffer                                                |
+| `<leader>cD` | n    | Buffer diagnostics to loclist                         | every file buffer                                                |
+| `<leader>cd` | n    | Line diagnostics                                      | every file buffer                                                |
+| `<leader>cf` | n x  | Format buffer / selection                             |                                                                  |
+| `<leader>cL` | n    | Toggle code lenses                                    | lua, markdown, typescript, yaml.docker-compose                   |
+| `<leader>cl` | n    | Run code lens                                         | lua, markdown, typescript, yaml.docker-compose                   |
+| `<leader>cM` | n x  | Move to file                                          | typescript                                                       |
+| `<leader>cm` | n    | Add missing imports                                   | typescript                                                       |
+| `<leader>co` | n    | Organize imports                                      | typescript                                                       |
+| `<leader>cr` | n    | Rename symbol (live preview)                          | dockerfile, lua, markdown, typescript, yaml.docker-compose       |
+| `<leader>cs` | n    | Source actions                                        | typescript                                                       |
+| `<leader>cu` | n    | Remove unused imports                                 | typescript                                                       |
+| `<leader>cW` | n    | Rewrite dictionary from the project's words           | http, lua, markdown, sql, typescript                             |
+| `<leader>cw` | n    | Add unknown words to dictionary                       | http, lua, markdown, sql, typescript                             |
+| `[D`         | n    | Jump to the first diagnostic in the current buffer    |                                                                  |
+| `[d`         | n    | Jump to the previous diagnostic in the current buffer |                                                                  |
+| `[e`         | n    | Previous error                                        |                                                                  |
+| `]D`         | n    | Jump to the last diagnostic in the current buffer     |                                                                  |
+| `]d`         | n    | Jump to the next diagnostic in the current buffer     |                                                                  |
+| `]e`         | n    | Next error                                            |                                                                  |
+| `gd`         | n    | Go to definition                                      | dockerfile, lua, markdown, typescript, yaml.docker-compose       |
+| `gO`         | n    | Show an Outline of the current buffer                 | markdown                                                         |
+| `gO`         | n    | vim.lsp.buf.document_symbol()                         |                                                                  |
+| `gra`        | n x  | Code action                                           | every file buffer                                                |
+| `gri`        | n    | Implementations                                       | lua, typescript                                                  |
+| `grn`        | n    | Rename symbol (live preview)                          | dockerfile, lua, markdown, typescript, yaml.docker-compose       |
+| `grr`        | n    | References                                            | lua, markdown, typescript                                        |
+| `grt`        | n    | Type definition                                       | lua, typescript                                                  |
+| `grx`        | n    | vim.lsp.codelens.run()                                |                                                                  |
+| `gs`         | n    | Go to source definition                               | typescript                                                       |
+| `K`          | n    | vim.lsp.buf.hover()                                   | dockerfile, http, lua, markdown, typescript, yaml.docker-compose |
 
 ### Find
 
@@ -420,7 +426,6 @@ buffer-local (LSP keys appear once a language server is attached)._
 | `<leader>ll` | n    | Lazy         |        |
 | `<leader>lm` | n    | Mason        |        |
 | `<leader>lp` | n    | Lazy profile |        |
-| `<leader>lr` | n    | Restart LSP  |        |
 | `<leader>lu` | n    | Lazy update  |        |
 
 ### Insert mode
@@ -431,6 +436,7 @@ buffer-local (LSP keys appear once a language server is attached)._
 | `'`         | i    | autopairs map key                                       | every file buffer |
 | `(`         | i    | autopairs map key                                       | every file buffer |
 | `)`         | i    | autopairs map key                                       | every file buffer |
+| `-`         | i    | autopairs map key                                       | markdown          |
 | `<BS>`      | i    | autopairs delete                                        | every file buffer |
 | `<C-B>`     | i    | blink.cmp: Scroll Documentation Up                      | every file buffer |
 | `<C-CR>`    | i    | blink.cmp: Cancel                                       | every file buffer |
@@ -515,12 +521,14 @@ and `source` (a substring of the defining file) narrow an entry down.
   preview) on three keys — Neovim's own `grn` and aliases in the Code and
   Refactor groups.
 - `gri`, `grr`, `grt`: Neovim's LSP defaults, replaced on LspAttach
-  (`settings/lsp/keymaps.lua`) by fzf-lua pickers and, for references, by
-  Trouble.
+  (`settings/lsp/keymaps.lua`) by fzf-lua pickers; `<leader>xr` keeps the
+  references open in Trouble instead.
 - `gra`, `<leader>ca`: one code action menu on two keys — Neovim's own `gra`,
   replaced on LspAttach, and an alias in the Code group. Both leave out disabled
   actions (see "`<leader>ca` and `gra` leave out disabled code actions" in
   README.md).
+- `gO` in Markdown: Neovim's own `ftplugin/markdown.lua` replaces the global
+  document symbols with an outline of the headings.
 - `<leader>q` and `<leader>bd` both close the buffer.
 - `ih` and `ah`: gitsigns has a single hunk text object, and both select it.
 - Neovim defaults given another meaning: `<C-l>` (redraw → window to the right;
@@ -555,3 +563,9 @@ defining file:
 - `]t` / `[t` (neotest) and `]td` / `[td` (todo-comments): the short keys wait
   'timeoutlen' (400 ms) before jumping to a failed test, the long ones jump to a
   TODO at once.
+
+**Language servers that need not attach**
+
+- `eslint`: it attaches only in a trusted root that has its own
+  `node_modules/eslint`, and the audit's sample files sit in a temporary
+  directory with neither, so its absence there is the trust gate working.

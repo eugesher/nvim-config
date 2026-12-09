@@ -83,6 +83,7 @@ local lspconfig_opts = {
     "codebook",
     "docker_language_server",
     "dockerls",
+    "marksman",
   }),
   automatic_enable = true,
 }
