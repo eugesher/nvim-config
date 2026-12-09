@@ -78,6 +78,7 @@ return {
       codebook = "v0.3.42",
       docker_language_server = "v0.20.1",
       dockerls = "0.15.0",
+      marksman = "2026-02-08",
     },
     tools = {
       prettierd = "0.29.0",
@@ -119,7 +120,7 @@ return {
       sources = {
         Codebook = {
           label = "Possible spelling issues",
-          hint = "<leader>cw adds all of them to the dictionary",
+          hint = "<leader>cw adds all of them to the dictionary, <leader>cW rebuilds it from the project",
         },
       },
     },

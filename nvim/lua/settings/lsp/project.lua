@@ -158,7 +158,7 @@ function M.new(spec)
 
   local function progress(job, status, message)
     job.message.status = status
-    job.message.percent = math.floor(job.done * 100 / math.max(#job.files, 1))
+    job.message.percent = math.floor(job.finished * 100 / math.max(#job.files, 1))
     job.message.id = vim.api.nvim_echo({ { message } }, status ~= "running", job.message)
   end
 
@@ -172,6 +172,9 @@ function M.new(spec)
     end
     project.job = nil
     progress(job, "failed", message)
+    if job.done then
+      job.done(nil)
+    end
   end
 
   function scanner.cancel()
@@ -182,17 +185,27 @@ function M.new(spec)
 
   local function finish(job, root, filetypes)
     project.job = nil
-    project.root, project.filetypes, project.results = root, filetypes, job.results
-    publish(true)
     local found, paths = 0, 0
     for _, list in pairs(job.results) do
       found = found + #list
       paths = paths + (#list > 0 and 1 or 0)
     end
+    if job.done then
+      progress(job, "success", spec.summary(found, paths))
+      job.done(job.results, job.client)
+      return
+    end
+    project.root, project.filetypes, project.results = root, filetypes, job.results
+    publish(true)
     progress(job, "success", spec.summary(found, paths))
   end
 
-  function scanner.scan()
+  function scanner.running()
+    return project.job ~= nil
+  end
+
+  function scanner.scan(opts)
+    opts = type(opts) == "table" and opts or {}
     if project.job then
       scanner.cancel()
       return
@@ -208,7 +221,8 @@ function M.new(spec)
       filetypes[filetype] = true
     end
     local job = new_job(client)
-    job.files, job.done, job.started, job.running, job.results = {}, 0, 0, 0, {}
+    job.files, job.finished, job.started, job.running, job.results = {}, 0, 0, 0, {}
+    job.done, job.fresh = opts.done, opts.fresh
     job.message = { kind = "progress", title = spec.title, source = spec.source }
     project.job = job
     progress(job, "running", "Listing files")
@@ -219,6 +233,9 @@ function M.new(spec)
       if err then
         project.job = nil
         progress(job, "failed", "rg: " .. vim.trim(err))
+        if job.done then
+          job.done(nil)
+        end
         return
       end
       job.files = files
@@ -231,7 +248,7 @@ function M.new(spec)
           stop(job, "The language server stopped")
           return
         end
-        if job.done == #files then
+        if job.finished == #files then
           finish(job, root, filetypes)
           return
         end
@@ -245,7 +262,7 @@ function M.new(spec)
               return
             end
             job.results[file.path] = list
-            job.done = job.done + 1
+            job.finished = job.finished + 1
             job.running = job.running - 1
             vim.schedule(step)
           end)

@@ -7,6 +7,11 @@ M.namespace = vim.api.nvim_create_namespace("myconfig.spelling")
 
 local SERVER = "codebook"
 local SHADOW = ".spelling"
+local SCAN = ".spelling-scan"
+local SCAN_SHADOW = ".spelling-scan-paths"
+local PROBE = ".codebook-probe.md"
+local RELOAD_TIMEOUT = 8000
+local PROBE_INTERVAL = 500
 local SIGN_HIGHLIGHT = "SpellingSign"
 
 M.sign_highlight = SIGN_HIGHLIGHT
@@ -20,7 +25,7 @@ local function client_for(bufnr)
   return vim.lsp.get_clients({ bufnr = bufnr, name = SERVER })[1]
 end
 
-local function shadow_uri(name)
+local function shadow_uri(name, suffix)
   if name == "" then
     return nil
   end
@@ -30,7 +35,7 @@ local function shadow_uri(name)
     stem, extension = base, ""
   end
   return vim.uri_from_fname(
-    vim.fs.joinpath(vim.fs.dirname(name), "." .. stem .. SHADOW .. extension)
+    vim.fs.joinpath(vim.fs.dirname(name), "." .. stem .. (suffix or SHADOW) .. extension)
   )
 end
 
@@ -277,8 +282,15 @@ local function line_col(lines, position, encoding)
   return ok and col or position.character
 end
 
-local function quickfix_item(path, lnum, col, message)
-  return { filename = path, lnum = lnum + 1, col = col + 1, text = message, type = "N" }
+local function quickfix_item(path, lnum, col, message, word)
+  return {
+    filename = path,
+    lnum = lnum + 1,
+    col = col + 1,
+    text = message,
+    type = "N",
+    user_data = { word = word },
+  }
 end
 
 local function sorted(items)
@@ -292,7 +304,18 @@ local function buffer_items(bufnr, client, path)
   local items = {}
   for _, namespace in ipairs({ vim.lsp.diagnostic.get_namespace(client.id), M.namespace }) do
     for _, diagnostic in ipairs(vim.diagnostic.get(bufnr, { namespace = namespace })) do
-      items[#items + 1] = quickfix_item(path, diagnostic.lnum, diagnostic.col, diagnostic.message)
+      local ok, text = pcall(
+        vim.api.nvim_buf_get_text,
+        bufnr,
+        diagnostic.lnum,
+        diagnostic.col,
+        diagnostic.end_lnum,
+        diagnostic.end_col,
+        {}
+      )
+      local word = ok and table.concat(text) or nil
+      items[#items + 1] =
+        quickfix_item(path, diagnostic.lnum, diagnostic.col, diagnostic.message, word)
     end
   end
   return sorted(items)
@@ -310,20 +333,23 @@ end
 local function scan_file(job, file, done)
   local client = job.client
   local bufnr = project.attached_buffer(client, file.path)
-  if bufnr then
+  if bufnr and not job.fresh then
     done(buffer_items(bufnr, client, file.path))
     return
   end
-  local lines = project.read_lines(file.path)
+  local lines = bufnr and vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+    or project.read_lines(file.path)
   if not lines then
     done({})
     return
   end
-  local documents = { { uri = vim.uri_from_fname(file.path), lines = lines } }
+  local uri = bufnr and shadow_uri(file.path, SCAN) or vim.uri_from_fname(file.path)
+  local documents = { { uri = uri, lines = lines } }
   if user.spelling.check_paths then
     local shadow, spans = shadow_lines(lines, file_parser(lines, file.filetype))
     if next(spans) then
-      documents[2] = { uri = shadow_uri(file.path), lines = shadow, spans = spans }
+      local shadow_path_uri = shadow_uri(file.path, bufnr and SCAN_SHADOW or SHADOW)
+      documents[2] = { uri = shadow_path_uri, lines = shadow, spans = spans }
     end
   end
 
@@ -348,7 +374,10 @@ local function scan_file(job, file, done)
         local key = lnum .. ":" .. col
         if not seen[key] and (not document.spans or inside(document.spans, lnum, col)) then
           seen[key] = true
-          items[#items + 1] = quickfix_item(file.path, lnum, col, diagnostic.message)
+          local finish_col = diagnostic.range["end"].line == lnum
+            and line_col(lines, diagnostic.range["end"], client.offset_encoding)
+          local word = finish_col and (lines[lnum + 1] or ""):sub(col + 1, finish_col) or nil
+          items[#items + 1] = quickfix_item(file.path, lnum, col, diagnostic.message, word)
         end
       end
     end
@@ -399,6 +428,65 @@ M.scan_project = scanner.scan
 M.cancel_project = scanner.cancel
 M.clear_project = scanner.clear
 M.project_count = scanner.count
+M.project_scanning = scanner.running
+
+function M.wait_for_dictionary(client, words, flagged, callback)
+  if #words == 0 then
+    vim.schedule(function()
+      callback(true)
+    end)
+    return function() end
+  end
+  local job = { client = client, opened = {} }
+  local uri = vim.uri_from_fname(vim.fs.joinpath(client.root_dir, PROBE))
+  local text = table.concat(words, "\n") .. "\n"
+  local version, started = 0, vim.uv.now()
+  local poll = assert(vim.uv.new_timer())
+  local finished
+  local function finish(reloaded)
+    if finished then
+      return
+    end
+    finished = true
+    poll:stop()
+    poll:close()
+    waiters[uri] = nil
+    project.close(job, uri)
+    claimed[uri] = "closing"
+    callback(reloaded)
+  end
+  local function wait(diagnostics)
+    if (#diagnostics > 0) == flagged then
+      finish(true)
+    else
+      waiters[uri] = wait
+    end
+  end
+  claimed[uri] = "open"
+  waiters[uri] = wait
+  project.open(job, uri, "markdown", words)
+  poll:start(
+    PROBE_INTERVAL,
+    PROBE_INTERVAL,
+    vim.schedule_wrap(function()
+      if finished then
+        return
+      end
+      if vim.uv.now() - started >= RELOAD_TIMEOUT then
+        finish(true)
+        return
+      end
+      version = version + 1
+      client:notify("textDocument/didChange", {
+        textDocument = { uri = uri, version = version },
+        contentChanges = { { text = text } },
+      })
+    end)
+  )
+  return function()
+    finish(false)
+  end
+end
 
 function M.setup()
   vim.api.nvim_set_hl(0, SIGN_HIGHLIGHT, { link = "DiagnosticSignHint", default = true })

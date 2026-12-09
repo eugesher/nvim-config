@@ -106,7 +106,7 @@ server names (`docker_language_server.lua`) for the same reason.
 - Neovim's LSP keys stay (`K`, `grn`, `gra`, `grr`, `gri`, `grt`, `gO`, `<C-s>`
   in insert); ours are aliases. `grn`, `gra`, `gri`, `grr`, `grt` are
   deliberately repointed on LspAttach (inc-rename, a code action menu without
-  disabled actions, fzf-lua pickers, Trouble).
+  disabled actions, fzf-lua pickers).
 - Never map `]n` / `[n`, `an` / `in` (Neovim 0.12 treesitter selection) or
   `]c` / `[c` (diff mode).
 - Every keymap has a `desc`, written next to its plugin (`keys` or the module's
@@ -132,7 +132,7 @@ server names (`docker_language_server.lua`) for the same reason.
 | `<leader>h` | HTTP (only in .http / .rest buffers) | `<leader>x` | Problems (trouble) |
 | `<leader>l` | LSP / tooling meta | `<leader>1..9` | bufferline buffers |
 | `<leader>m` | Multicursor | `<leader>;` | dropbar pick |
-| `<leader>a` | Restart Neovim | `<leader>gL` | **free** |
+| `<leader>a` / `A` | Restart LSP / Restart Neovim | `<leader>gL` | **free** |
 
 ## Non-obvious decisions
 
@@ -141,7 +141,7 @@ These look like mistakes or omissions and are not. Change them only on request.
 - **The database is on `<leader>D`, not `<leader>db`.** `<leader>d` is the
   debugger group and `<leader>db` toggles a breakpoint; database keys under it
   would make that key wait for 'timeoutlen' and mix two groups in which-key.
-- **`<leader>a` is `:restart!`, with the bang.** Plain `:restart` saves and
+- **`<leader>A` is `:restart!`, with the bang.** Plain `:restart` saves and
   restores a session of its own, beside the one auto-session writes on exit and
   restores on start; the bang leaves sessions to auto-session alone.
 - **`g:db_ui_execute_on_save = 0`.** Saving a query buffer must never run it —
@@ -275,7 +275,10 @@ Further decisions, explained in README.md ("Implementation notes"):
   rendered order; its own `ordinal` is the position in the buffer list.
 - neo-tree's tree keys are `h` / `l` based (`l` open, `h` close, `.` hidden
   files, `H` / `J` / `K` / `L` preview). `h` is `close_all_subnodes`, not
-  `close_node`: it collapses the subtree it closes. `d` trashes a node and `D`
+  `close_node`: it collapses the subtree it closes. `O` expands the subtree; in
+  the filesystem source it is a function that scans only the folders the tree
+  shows, since neo-tree's `expand_all_subnodes` reads hidden `node_modules` and
+  `.git` from disk too. `d` trashes a node and `D`
   deletes it, so the reversible key is the lower-case one; neo-tree's own `T`
   is gone and the directory search moved from `D` to `F`. `<cr>` (a function:
   open a file, set the root on a folder) and `.` (toggle_hidden) sit in the
@@ -339,20 +342,28 @@ Further decisions, explained in README.md ("Implementation notes"):
   `params.initializationOptions.configPath` from `before_init` — a relative one
   follows the working directory, and `config.init_options` is copied into the
   request before the callback runs. `<leader>cw` adds every unknown word of the
-  buffer in one `codebook.addWord`, and codebook's messages are summarized in
-  that block rather than drawn over the code. `settings/lsp/spelling.lua` covers
-  what the server skips (`spelling.check_paths`): a string literal holding a `/`
-  is never checked, so it sends codebook a shadow document — the buffer with
-  those slashes turned into spaces, under a URI of its own — and republishes the
-  hints only that copy produced into the `myconfig.spelling` namespace, with
-  codebook's `source`, so they join the same block.
-- `grr` opens Trouble, not a picker, folded to one line per file; that list
-  never refreshes by itself (`auto_refresh = false`).
+  buffer in one `codebook.addWord`. `<leader>cW` rewrites `words` itself: it
+  empties the array, waits for codebook to reload (`wait_for_dictionary`: the
+  server rereads its config on a check, at most every five seconds), runs the
+  `<leader>xs` scan with `{ fresh = true, done = … }` (`project.lua`; the list
+  stays closed, open buffers are rechecked under a scan URI, each item keeps its
+  word in `user_data.word`) and writes the result, then probes again until the
+  new words pass, so the reload clears stale hints in open buffers; `done(nil)`
+  on a cancel or a failure restores the old file. codebook's messages are
+  summarized in that block rather than drawn over the code.
+  `settings/lsp/spelling.lua` covers what the server skips
+  (`spelling.check_paths`): a string literal holding a `/` is never checked, so
+  it sends codebook a shadow document — the buffer with those slashes turned
+  into spaces, under a URI of its own — and republishes the hints only that copy
+  produced into the `myconfig.spelling` namespace, with codebook's `source`, so
+  they join the same block.
+- `grr` opens an fzf-lua picker, like `gd`, `gri` and `grt`; `<leader>xr`
+  keeps the references open in Trouble instead.
 - `<leader>ca` and `gra` filter out disabled code actions: resolving one in
   fzf-lua's preview crashes an old tsserver.
-- `d` / `D` / `c` / `C` / `s` / `S` delete into the black hole register (`expr`
-  keymaps in `core/keymaps.lua` that keep an explicit named register); only
-  `x` / `X` cut to the clipboard.
+- In Normal mode `d` / `D` / `c` / `C` / `s` / `S` / `x` / `X` delete into the
+  black hole register (`expr` keymaps in `core/keymaps.lua` that keep an
+  explicit named register); only Visual mode cuts to the clipboard.
 - `<Tab>` / `<S-Tab>` in blink.cmp move through the completion menu first and
   jump through snippet fields only while the menu is closed; `<C-CR>` closes the
   menu without leaving insert mode, and `<Esc>` is unmapped, so it leaves insert
@@ -373,4 +384,4 @@ Further decisions, explained in README.md ("Implementation notes"):
   took the real command with it: `:DB` belongs to vim-dadbod, not to the UI
   that lists it among its lazy triggers.
 - `<leader>fp` and `<leader>cR` were removed as duplicates of `<leader>li` and
-  `<leader>lr`.
+  `<leader>a` (Restart LSP, formerly `<leader>lr`).
