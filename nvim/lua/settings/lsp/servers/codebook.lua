@@ -38,10 +38,11 @@ local function has_acl(path)
     return true
   end
   pcall(ffi.cdef, "long lgetxattr(const char *path, const char *name, void *value, size_t size);")
-  local found, size = pcall(function()
-    return tonumber(ffi.C.lgetxattr(path, "system.posix_acl_access", nil, 0))
+  local found, size, err = pcall(function()
+    local size = tonumber(ffi.C.lgetxattr(path, "system.posix_acl_access", nil, 0))
+    return size, ffi.errno()
   end)
-  return not found or size ~= -1
+  return not found or size ~= -1 or (err ~= 61 and err ~= 95)
 end
 
 local function open_folder(path)
@@ -51,7 +52,7 @@ local function open_folder(path)
   while true do
     local stat = vim.uv.fs_lstat(dir)
     if not stat or stat.type ~= "directory" then
-      return child
+      return child, false
     end
     local mode = stat.mode
     local sticky = bit.band(mode, 512) ~= 0
@@ -59,7 +60,7 @@ local function open_folder(path)
     local by_group = bit.band(mode, 16) ~= 0
       and (stat.gid ~= vim.uv.getgid() or not private_group or has_acl(dir))
     if (stat.uid ~= uid and stat.uid ~= 0) or ((by_others or by_group) and not sticky) then
-      return child
+      return child, true
     end
     local parent = vim.fs.dirname(dir)
     if parent == dir then
@@ -69,14 +70,23 @@ local function open_folder(path)
   end
 end
 
+local function renamable(path)
+  local open, by_others = open_folder(path)
+  while open and not by_others do
+    open, by_others = open_folder(vim.fs.dirname(open))
+  end
+  return open and ("%s can be renamed by another user"):format(open) or nil
+end
+
 local function pin_root(root)
+  local path = vim.fs.normalize(root)
   local cwd = vim.uv.cwd()
   local before = vim.uv.fs_stat(".")
   if not cwd or not before then
     return nil
   end
   if not vim.uv.chdir(root) then
-    return false, "no folder there"
+    return false, renamable(path) or "no folder there"
   end
   local pin = { path = vim.uv.cwd(), stat = vim.uv.fs_stat(".") }
   if not vim.uv.chdir(cwd) or not same_file(vim.uv.fs_stat("."), before) then
@@ -85,12 +95,12 @@ local function pin_root(root)
       vim.log.levels.ERROR
     )
   end
-  if pin.path ~= vim.fs.normalize(root) or not pin.stat then
-    return false, "a link in its path"
+  if pin.path ~= path or not pin.stat then
+    return false, renamable(path) or "a link in its path"
   end
   local open = open_folder(pin.path)
   if open then
-    return false, ("%s can be renamed by another user"):format(open)
+    return false, renamable(pin.path) or ("%s changed while it was checked"):format(open)
   end
   return pin
 end

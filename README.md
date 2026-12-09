@@ -326,42 +326,45 @@ comments. Mason installs it automatically.
   by someone other than the user or root, or writable by others without the
   sticky bit, or writable by its group without the sticky bit unless that group
   is the user's private primary group (its id equals the user's) and the folder
-  has no POSIX ACL; a root another user owns in a sticky folder such as `/tmp`
-  is not refused, since that user can change it anyway. The notice names the
-  folder that could be renamed. Users added to that private group, write access
-  an NFSv4 ACL grants, mode bits a network or FUSE file system makes up, and
-  renames a sync client makes for someone else are not detected. Inside a user
-  namespace (Flatpak, toolbox, distrobox) the host's root shows as an unmapped
-  owner, so projects under folders the host's root owns are refused there;
-  Neovim resolves folder links in file names, so a project opened through a
-  linked folder is pinned as usual. When Neovim's working directory no longer
-  exists at that moment, the root is pinned at the first key, command or code
-  action once it exists again, with the same checks, and only if it is still the
-  folder found at the start, and never when the root was a link then. Every read
-  and write starts in that pinned folder and walks down to the dictionary's
-  folder one name at a time, checking each step is a real folder (the same
-  device and inode after changing into it), then uses bare names: a new file
-  opened exclusively and renamed over `words.toml` after checking that it is
-  still the file the key read or wrote last; a rename replaces a link rather
-  than writing through it. A link anywhere on the way, or a root that is no
-  longer that folder, stops the key; missing folders are created (canceling or a
-  failed scan without an old dictionary removes the new file and leaves the
-  empty folder). The working directory is changed back and compared by device
-  and inode; if it was swapped or removed meanwhile, an error says so and Neovim
-  stays where the path now leads, or in the last folder the walk entered. A
-  dictionary that is not a regular file, that starts with a byte order mark,
-  holds a multi-line string, a `words` table, a dotted, quoted, indented or
-  second `words` key, a quoted key with an escape, or a `words` key under a
-  `[table]`, or whose `words` array holds anything but plain strings (a comment,
-  an escape), is left alone, and a word that is not valid UTF-8 or holds a space
-  (no-break and wide spaces too), a quote, a backslash, `#`, a bracket or a
-  character the path keys below refuse (`core/text.lua`) is never written. Words
-  come only from lines before the first one holding a NUL or a carriage return
-  not at its end: codebook 0.3.42 breaks lines only at a NUL turned into a
-  newline, and the carriage return rule leaves room for a server that breaks
-  there too. A `spelling.project_dictionary` that leads outside the project,
-  absolute or through `..`, is a file the user chose and is followed if it is a
-  link; only such a setting can point there.
+  has no POSIX ACL (one that cannot be read counts as present, unless the file
+  system does not support POSIX ACLs); a root another user owns in a sticky
+  folder such as `/tmp` is not refused, since that user can change it anyway.
+  The notice names the folder that could be renamed, also when a folder on the
+  way is swapped while the root is checked. Users added to that private group,
+  write access an NFSv4 ACL grants, mode bits a network or FUSE file system
+  makes up, and renames a sync client makes for someone else are not detected.
+  Inside a user namespace (Flatpak, toolbox, distrobox) the host's root shows as
+  an unmapped owner, so a project is refused there whenever a folder above it
+  belongs to the host's root, as `/` usually does; Neovim resolves folder links
+  in file names, so a project opened through a linked folder is pinned as usual.
+  When Neovim's working directory no longer exists at that moment, the root is
+  pinned at the first key, command or code action once it exists again, with the
+  same checks, and only if it is still the folder found at the start, and never
+  when the root was a link then. Every read and write starts in that pinned
+  folder and walks down to the dictionary's folder one name at a time, checking
+  each step is a real folder (the same device and inode after changing into it),
+  then uses bare names: a new file opened exclusively and renamed over
+  `words.toml` after checking that it is still the file the key read or wrote
+  last; a rename replaces a link rather than writing through it. A link anywhere
+  on the way, or a root that is no longer that folder, stops the key; missing
+  folders are created (canceling or a failed scan without an old dictionary
+  removes the new file and leaves the empty folder). The working directory is
+  changed back and compared by device and inode; if it was swapped or removed
+  meanwhile, an error says so and Neovim stays where the path now leads, or in
+  the last folder the walk entered. A dictionary that is not a regular file,
+  that starts with a byte order mark, holds a multi-line string, a `words`
+  table, a dotted, quoted, indented or second `words` key, a quoted key with an
+  escape, or a `words` key under a `[table]`, or whose `words` array holds
+  anything but plain strings (a comment, an escape), is left alone, and a word
+  that is not valid UTF-8 or holds a space (no-break and wide spaces too), a
+  quote, a backslash, `#`, a bracket or a character the path keys below refuse
+  (`core/text.lua`) is never written. Words come only from lines before the
+  first one holding a NUL or a carriage return not at its end: codebook 0.3.42
+  breaks lines only at a NUL turned into a newline, and the carriage return rule
+  leaves room for a server that breaks there too. A
+  `spelling.project_dictionary` that leads outside the project, absolute or
+  through `..`, is a file the user chose and is followed if it is a link; only
+  such a setting can point there.
 - **`<leader>xs` checks the whole project.** Every file codebook handles goes
   into the quickfix list "Spelling issues", opened in Trouble with the cursor in
   it, and neo-tree shows `󰓆 N` behind every file and every collapsed folder
