@@ -35,8 +35,8 @@ end
 local function yank_path(modifier)
   return function()
     local path = vim.fn.expand("%" .. modifier)
-    if vim.fn.strtrans(path) ~= path then
-      vim.notify("Path holds a control character, not copied", vim.log.levels.WARN)
+    if not require("core.text").printable(path) then
+      vim.notify("Path holds a control or invisible character, not copied", vim.log.levels.WARN)
       return
     end
     vim.fn.setreg("+", path)
@@ -51,8 +51,8 @@ local function yank_path_lines(modifier)
     end
     vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "n", false)
     local path = vim.fn.expand("%" .. modifier)
-    if vim.fn.strtrans(path) ~= path then
-      vim.notify("Path holds a control character, not copied", vim.log.levels.WARN)
+    if not require("core.text").printable(path) then
+      vim.notify("Path holds a control or invisible character, not copied", vim.log.levels.WARN)
       return
     end
     local range = first == last and tostring(first) or first .. "-" .. last

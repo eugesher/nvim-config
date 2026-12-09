@@ -1,10 +1,14 @@
 local spelling = require("settings.lsp.spelling")
+local plain_text = require("core.text").word
 local trust = require("core.trust")
 local user = require("user.settings")
 
 local M = {}
 
 local roots = {}
+local started = {}
+
+local KEPT_COPIES = 5
 
 local function project_dictionary(root)
   local path = user.spelling.project_dictionary
@@ -30,8 +34,11 @@ end
 local function pin_root(root)
   local cwd = vim.uv.cwd()
   local before = vim.uv.fs_stat(".")
-  if not cwd or not before or not vim.uv.chdir(root) then
+  if not cwd or not before then
     return nil
+  end
+  if not vim.uv.chdir(root) then
+    return false
   end
   local pin = { path = vim.uv.cwd(), stat = vim.uv.fs_stat(".") }
   if not vim.uv.chdir(cwd) or not same_file(vim.uv.fs_stat("."), before) then
@@ -41,9 +48,20 @@ local function pin_root(root)
     )
   end
   if pin.path ~= vim.fs.normalize(root) or not pin.stat then
-    return nil
+    return false
   end
   return pin
+end
+
+local function root_pin(client)
+  if roots[client.id] == nil and client.root_dir then
+    local pin = pin_root(client.root_dir)
+    if pin and not same_file(pin.stat, started[client.id]) then
+      pin = false
+    end
+    roots[client.id] = pin
+  end
+  return roots[client.id] or nil
 end
 
 local function writable_dictionary(client)
@@ -52,10 +70,20 @@ local function writable_dictionary(client)
   if not inside then
     return path ~= nil
   end
-  local pinned = roots[client.id]
-  if not pinned or not same_file(vim.uv.fs_stat(client.root_dir), pinned.stat) then
+  local pinned = root_pin(client)
+  if not pinned then
+    local reason = roots[client.id] == nil
+        and "Neovim's working directory no longer exists, so %s could not be checked"
+      or "%s could not be pinned: a link in its path, no folder there, or codebook stopped"
     vim.notify(
-      ("codebook: words not added, %s is not the real folder the server started in"):format(
+      ("codebook: words not added, " .. reason):format(client.root_dir),
+      vim.log.levels.WARN
+    )
+    return false
+  end
+  if not same_file(vim.uv.fs_stat(client.root_dir), pinned.stat) then
+    vim.notify(
+      ("codebook: words not added, %s is no longer the folder that was checked"):format(
         client.root_dir
       ),
       vim.log.levels.WARN
@@ -120,14 +148,22 @@ M.config = {
     ["textDocument/publishDiagnostics"] = spelling.handler,
   },
   on_exit = function(_, _, client_id)
-    roots[client_id] = nil
+    roots[client_id] = false
+    started[client_id] = nil
   end,
   commands = {
     ["codebook.addWord"] = add_lowercase,
     ["codebook.addWordGlobal"] = add_lowercase,
   },
   on_init = function(client)
-    roots[client.id] = client.root_dir and pin_root(client.root_dir) or nil
+    if client.root_dir then
+      roots[client.id] = pin_root(client.root_dir)
+      local real = vim.uv.fs_realpath(client.root_dir)
+      started[client.id] = roots[client.id] == nil
+          and real == vim.fs.normalize(client.root_dir)
+          and vim.uv.fs_stat(client.root_dir)
+        or nil
+    end
     local request = client.request
     ---@diagnostic disable-next-line: duplicate-set-field
     client.request = function(self, method, params, ...)
@@ -232,7 +268,7 @@ end
 local function dictionary_location(client, path)
   local rel = client.root_dir and vim.fs.relpath(client.root_dir, path)
   if rel then
-    local pinned = roots[client.id]
+    local pinned = root_pin(client)
     if not pinned then
       return nil
     end
@@ -294,7 +330,8 @@ end
 local function save_copy(text)
   local dir = vim.fs.joinpath(vim.fn.stdpath("state"), "myconfig")
   vim.fn.mkdir(dir, "p", 448)
-  local copy = vim.fs.joinpath(dir, ("codebook-words-%d.toml"):format(vim.uv.hrtime()))
+  local name = ("codebook-words-%d.toml"):format(vim.uv.hrtime())
+  local copy = vim.fs.joinpath(dir, name)
   local fd = vim.uv.fs_open(copy, "wx", 384)
   if not fd then
     return nil
@@ -304,6 +341,25 @@ local function save_copy(text)
   if not written then
     vim.uv.fs_unlink(copy)
     return nil
+  end
+  local copies = {}
+  for entry, kind in vim.fs.dir(dir) do
+    local stat = kind == "file"
+      and entry ~= name
+      and entry:match("^codebook%-words%-%d+%.toml$")
+      and vim.uv.fs_lstat(vim.fs.joinpath(dir, entry))
+    if stat and stat.type == "file" then
+      copies[#copies + 1] = { name = entry, mtime = stat.mtime }
+    end
+  end
+  table.sort(copies, function(a, b)
+    if a.mtime.sec ~= b.mtime.sec then
+      return a.mtime.sec < b.mtime.sec
+    end
+    return a.mtime.nsec < b.mtime.nsec
+  end)
+  for i = 1, #copies - KEPT_COPIES + 1 do
+    vim.uv.fs_unlink(vim.fs.joinpath(dir, copies[i].name))
   end
   return copy
 end
@@ -379,7 +435,7 @@ local function utf8_valid(word)
 end
 
 local function plain_word(word)
-  return word ~= "" and not word:find('[%c%s"\\#%[%]]') and utf8_valid(word)
+  return word ~= "" and not word:find('[%c%s"\\#%[%]]') and utf8_valid(word) and plain_text(word)
 end
 
 local function dictionary_words(text)
