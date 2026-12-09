@@ -249,6 +249,22 @@ return {
     end,
   },
   {
+    "RULE-039 a folder named after an environment variable is checked by its own name",
+    function(t)
+      local root = git_project(t, "p", { ["package.json"] = "{}" })
+      t.git(root, "add", ".")
+      vim.env.TRUST_NM = "/usr/lib/node_modules"
+      vim.env.TRUST_UP = "../.."
+      for _, name in ipairs({ "$HOME", "x$PATH", "$TRUST_NM", "$TRUST_UP/x" }) do
+        local dir = vim.fs.joinpath(root, name)
+        local file = t.write(vim.fs.joinpath(dir, "a.js"), "")
+        t.write(vim.fs.joinpath(dir, ".prettierrc.cjs"), "")
+        package.loaded["core.trust"] = nil
+        t.eq(require("core.trust").root(file), dir, name)
+      end
+    end,
+  },
+  {
     "RULE-039 markers under node_modules never make a root",
     function(t)
       local root = git_project(t, "p", {

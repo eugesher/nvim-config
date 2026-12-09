@@ -17,12 +17,12 @@ function M.safe_buffer_delete(bufnr, force)
 end
 
 function M.delete_buffers_under(path)
-  local root = vim.fs.normalize(path)
+  local root = vim.fs.normalize(path, { expand_env = false })
   local prefix = root .. "/"
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
     local name = vim.api.nvim_buf_get_name(bufnr)
     if name ~= "" then
-      name = vim.fs.normalize(name)
+      name = vim.fs.normalize(name, { expand_env = false })
       if name == root or vim.startswith(name, prefix) then
         M.safe_buffer_delete(bufnr, true)
       end
@@ -31,12 +31,12 @@ function M.delete_buffers_under(path)
 end
 
 function M.load_buffers_under(path)
-  local root = vim.fs.normalize(path)
+  local root = vim.fs.normalize(path, { expand_env = false })
   local prefix = root .. "/"
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
     local name = vim.api.nvim_buf_get_name(bufnr)
     if name ~= "" and vim.bo[bufnr].buflisted and not vim.api.nvim_buf_is_loaded(bufnr) then
-      name = vim.fs.normalize(name)
+      name = vim.fs.normalize(name, { expand_env = false })
       if name == root or vim.startswith(name, prefix) then
         vim.fn.bufload(bufnr)
       end
@@ -45,13 +45,13 @@ function M.load_buffers_under(path)
 end
 
 function M.rename_buffers_under(source, destination)
-  local root = vim.fs.normalize(source)
+  local root = vim.fs.normalize(source, { expand_env = false })
   local prefix = root .. "/"
-  local target = vim.fs.normalize(destination)
+  local target = vim.fs.normalize(destination, { expand_env = false })
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
     local name = vim.api.nvim_buf_get_name(bufnr)
     if name ~= "" and not vim.api.nvim_buf_is_loaded(bufnr) then
-      name = vim.fs.normalize(name)
+      name = vim.fs.normalize(name, { expand_env = false })
       if name == root or vim.startswith(name, prefix) then
         local listed = vim.bo[bufnr].buflisted
         vim.api.nvim_buf_delete(bufnr, {})

@@ -145,13 +145,36 @@ end
 
 M.read_file = read_file
 
+local function inside(top, path)
+  return path == top or vim.startswith(path, top == "/" and top or top .. "/")
+end
+
+local function find_root(path, markers)
+  if type(path) ~= "string" or not path:find("^/") then
+    return vim.fs.root(path, markers)
+  end
+  path = vim.fs.normalize(path, { expand_env = false })
+  local dirs = { path }
+  for dir in vim.fs.parents(path) do
+    dirs[#dirs + 1] = dir
+  end
+  for _, marker in ipairs(type(markers) == "table" and markers or { markers }) do
+    for _, dir in ipairs(dirs) do
+      if vim.uv.fs_stat(vim.fs.joinpath(dir, marker)) then
+        return dir
+      end
+    end
+  end
+  return nil
+end
+
 local function content_hash(path, root)
   if not vim.uv.fs_lstat(path) then
     return "-"
   end
   local real = vim.uv.fs_realpath(path)
   local stat = real and vim.uv.fs_stat(real)
-  local outside = root and real and not vim.fs.relpath(root, real)
+  local outside = root and real and not inside(root, real)
   if not stat or stat.type ~= "file" or stat.size > max_size or outside then
     return ("%s:%s"):format(stat and stat.type or "broken", real or "")
   end
@@ -176,7 +199,7 @@ local function content_hash(path, root)
 end
 
 local function git_marker(root)
-  local top = vim.fs.root(root, ".git")
+  local top = find_root(root, ".git")
   if not top then
     return false
   end
@@ -341,32 +364,31 @@ local function holds_marker(dir)
 end
 
 function M.root(source)
-  local git_root = vim.fs.root(source, ".git")
-  local top = git_root or vim.fs.root(source, root_markers)
+  local name = type(source) == "string" and source or vim.api.nvim_buf_get_name(source)
+  local literal = name:find("^/") and (type(source) == "string" or vim.bo[source].buftype == "")
+  local start = literal and name or source
+  local git_root = find_root(start, ".git")
+  local top = git_root or find_root(start, root_markers)
   if not top then
     return nil
   end
-  local name = type(source) == "string" and source or vim.api.nvim_buf_get_name(source)
   if
     not name:find("^/") or not git_root and ("/" .. top .. "/"):find("/node_modules/", 1, true)
   then
     return top
   end
   local nested = git_root and untracked or holds_marker
-  local dir = vim.fs.normalize(name)
+  local dir = vim.fs.normalize(name, { expand_env = false })
   if type(source) ~= "string" or vim.fn.isdirectory(dir) == 0 then
     dir = vim.fs.dirname(dir)
   end
-  while dir ~= top and vim.fs.relpath(top, dir) do
-    local inside = vim.fs.relpath(top, dir)
-    if not ("/" .. inside .. "/"):find("/node_modules/", 1, true) and nested(dir) then
+  local prefix = top == "/" and top or top .. "/"
+  while dir ~= top and vim.startswith(dir, prefix) do
+    local within = dir:sub(#prefix + 1)
+    if not ("/" .. within .. "/"):find("/node_modules/", 1, true) and nested(dir) then
       return dir
     end
-    local parent = vim.fs.dirname(dir)
-    if parent == dir then
-      break
-    end
-    dir = parent
+    dir = vim.fs.dirname(dir)
   end
   return top
 end

@@ -215,7 +215,7 @@ function M.new(spec)
       vim.notify(spec.no_client, vim.log.levels.WARN)
       return
     end
-    local root = vim.fs.normalize(client.root_dir or vim.fn.getcwd())
+    local root = vim.fs.normalize(client.root_dir or vim.fn.getcwd(), { expand_env = false })
     local filetypes = {}
     for _, filetype in ipairs(client.config.filetypes or { vim.bo.filetype }) do
       filetypes[filetype] = true

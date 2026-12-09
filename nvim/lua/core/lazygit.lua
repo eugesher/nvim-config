@@ -165,7 +165,7 @@ local function repo_files()
       if not vim.uv.fs_lstat(path) then
         return nil
       end
-      origins[vim.fs.normalize(path)] = true
+      origins[vim.fs.normalize(path, { expand_env = false })] = true
       risky = risky or runs_commands(entry:match("^[^\n]*"))
     end
   end

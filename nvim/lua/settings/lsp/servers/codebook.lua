@@ -72,10 +72,10 @@ end
 
 local function renamable(path)
   local open, by_others = open_folder(path)
-  while open and not by_others do
+  while open and not by_others and vim.fs.dirname(open) ~= open do
     open, by_others = open_folder(vim.fs.dirname(open))
   end
-  return open and ("%s can be renamed by another user"):format(open) or nil
+  return by_others and ("%s can be renamed by another user"):format(open) or nil
 end
 
 local function pin_root(root)

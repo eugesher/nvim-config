@@ -1447,23 +1447,25 @@ when "cleaned up".
     archive unpacked into `tmp/`, or a `prettier.config.cjs` dropped next to a
     tracked `package.json`). Every directory from the file's up to the
     repository root is checked, and the deepest such directory becomes the root,
-    so a config dropped a few levels above the file counts too; each check is
-    cached by the directory's modification time, so a file added later is
-    noticed. A buffer whose name is not an absolute path (`oil://`,
-    `diffview://`, `term://`) keeps the repository root. Outside a repository
-    nothing is tracked, so the deepest directory between the file and its
-    `package.json` / `tsconfig.json` / `jsconfig.json` root that holds any of
-    the files above becomes the root: a config added to an allowed tree later is
-    asked about. eslint then needs both its root and that one. vtsls starts in
-    it as well. A directory under `node_modules` stays part of the root above
-    it, so following a definition into a dependency starts no new server and
-    asks nothing. A git command slower than `trust.git_timeout_ms` keeps project
-    code off without a prompt and says so once per session. A `.git` that
-    appears in a directory allowed without one, or a `.git` file or symbolic
-    link that is pointed at another repository, changes its fingerprint, so it
-    is asked about again, and a `.git` that git cannot read keeps project code
-    off with the notice above; a repository whose path holds a newline is
-    fingerprinted like any other.
+    so a config dropped a few levels above the file counts too. Paths of file
+    buffers are compared as they are written: a `$NAME` in a folder name is
+    never expanded, so a folder named `$HOME` or `$NODE_PATH` holding a config
+    is a root of its own; each check is cached by the directory's modification
+    time, so a file added later is noticed. A buffer whose name is not an
+    absolute path (`oil://`, `diffview://`, `term://`) keeps the repository
+    root. Outside a repository nothing is tracked, so the deepest directory
+    between the file and its `package.json` / `tsconfig.json` / `jsconfig.json`
+    root that holds any of the files above becomes the root: a config added to
+    an allowed tree later is asked about. eslint then needs both its root and
+    that one. vtsls starts in it as well. A directory under `node_modules` stays
+    part of the root above it, so following a definition into a dependency
+    starts no new server and asks nothing. A git command slower than
+    `trust.git_timeout_ms` keeps project code off without a prompt and says so
+    once per session. A `.git` that appears in a directory allowed without one,
+    or a `.git` file or symbolic link that is pointed at another repository,
+    changes its fingerprint, so it is asked about again, and a `.git` that git
+    cannot read keeps project code off with the notice above; a repository whose
+    path holds a newline is fingerprinted like any other.
   - gitsigns and diffview run git without lazygit's check, so a hostile
     `.git` directory (from an archive, not a clone) can still run a
     `filter.*` or `diff.*` command when a file opens.
