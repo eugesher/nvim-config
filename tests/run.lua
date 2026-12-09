@@ -22,6 +22,15 @@ vim.uv.os_homedir = function()
   return home
 end
 
+for _, key in ipairs({ "path", "cpath" }) do
+  package[key] = table.concat(
+    vim.tbl_filter(function(entry)
+      return entry:sub(1, 1) == "/"
+    end, vim.split(package[key], ";", { plain = true })),
+    ";"
+  )
+end
+
 package.path = table.concat({
   repo .. "/nvim/lua/?.lua",
   repo .. "/nvim/lua/?/init.lua",

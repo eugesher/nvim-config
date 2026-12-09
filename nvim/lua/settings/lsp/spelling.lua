@@ -343,6 +343,13 @@ local function scan_file(job, file, done)
     done({})
     return
   end
+  local aligned = #lines + 1
+  for i, line in ipairs(lines) do
+    if line:find("\n", 1, true) or line:find("\r.") then
+      aligned = i
+      break
+    end
+  end
   local uri = bufnr and shadow_uri(file.path, SCAN) or vim.uri_from_fname(file.path)
   local documents = { { uri = uri, lines = lines } }
   if user.spelling.check_paths then
@@ -376,7 +383,10 @@ local function scan_file(job, file, done)
           seen[key] = true
           local finish_col = diagnostic.range["end"].line == lnum
             and line_col(lines, diagnostic.range["end"], client.offset_encoding)
-          local word = finish_col and (lines[lnum + 1] or ""):sub(col + 1, finish_col) or nil
+          local word = finish_col
+              and lnum + 1 < aligned
+              and lines[lnum + 1]:sub(col + 1, finish_col)
+            or nil
           items[#items + 1] = quickfix_item(file.path, lnum, col, diagnostic.message, word)
         end
       end

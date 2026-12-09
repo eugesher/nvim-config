@@ -305,7 +305,35 @@ comments. Mason installs it automatically.
   seconds pass; after the write it waits the same way for the new words to stop
   being flagged, since the reload rechecks every open buffer and clears the
   hints the empty dictionary left there. Pressing the key again while it waits
-  or scans, or a failed scan, puts the old file back unchanged.
+  or scans, or a failed scan, puts the old file back unchanged. Before the
+  first write the old file is copied to
+  `stdpath("state")/myconfig/codebook-words-<n>.toml`, removed again once the
+  key is done; a crash, or a rewrite or restore that fails, leaves it there,
+  and the notice names it. When codebook starts, its root is pinned by
+  changing into it: only a root whose path holds no link is pinned (device and
+  inode), so if the root's path holds a link when codebook starts, the key
+  refuses; Neovim resolves folder links in file names, so a project opened
+  through a linked folder is pinned as usual. Every read and
+  write starts in that pinned folder and walks down to the dictionary's folder
+  one name at a time, checking each step
+  is a real folder (the same device and inode after changing into it), then
+  uses bare names: a new file opened exclusively, renamed over `words.toml`
+  only while that is still the file the key read or wrote last. A link
+  anywhere on the way, or a root that is no longer that folder, stops the key;
+  missing folders are created (canceling or a failed scan without an old
+  dictionary removes the new file and leaves the empty folder), and the
+  working directory is changed back and checked the same way. A dictionary
+  that is not a regular file, that starts with a byte order mark, holds a
+  multi-line string, a `words` table, a dotted, quoted, indented or
+  second `words` key, a quoted key with an escape, or a `words` key under a
+  `[table]`, or whose `words` array holds anything but plain strings (a
+  comment, an escape), is left alone, and a word that is not valid UTF-8 or
+  holds a space, a control character, a quote, a backslash, `#` or a bracket
+  is never written. Words come only from lines before the first one holding a
+  NUL or a carriage return not at its end: codebook 0.3.42 breaks lines only at
+  a NUL turned into a newline, and the carriage return rule leaves room for a
+  server that breaks there too. A `spelling.project_dictionary` outside the
+  project that is a link is followed: it is the user's own file.
 - **`<leader>xs` checks the whole project.** Every file codebook handles goes
   into the quickfix list "Spelling issues", opened in Trouble with the cursor in
   it, and neo-tree shows `󰓆 N` behind every file and every collapsed folder
@@ -412,6 +440,12 @@ when "cleaned up".
   write that fails or is declined — a read-only file asks first, the same way
   `:w` does — is reported and stays out of that number. The writes go through
   `BufWritePre`, so format on save runs for a buffer in the background too.
+- **`<leader>by` / `<leader>bY` never copy a control character.** A path
+  holding a newline or another character Neovim would not print as itself
+  (`strtrans()` changes it: control characters, bytes that are not valid
+  UTF-8, bidirectional controls) could run as more than one command or read
+  differently when pasted into a terminal, so the keys refuse it with a
+  notice.
 - **A file buffer takes the place of the empty `[No Name]` buffer.** Neovim
   starts with an unnamed buffer, and opening the first file from neo-tree or a
   picker leaves it behind in the buffer list and in bufferline. The
@@ -745,8 +779,13 @@ when "cleaned up".
   dictionary", "Add current file to ignore list") is refused, with a notice,
   when `.codebook` or `words.toml` under the project root is a symbolic link:
   codebook would write `words = [...]` over whatever file it points at,
-  `~/.bashrc` included. "Add to global dictionary" writes the user's own file
-  and is not checked.
+  `~/.bashrc` included, and when the project root was not pinned when
+  codebook started or is no longer that folder at the moment of the command;
+  codebook itself then writes by path, so a swap after that check still
+  reaches the server (the SEC-059 limit). `<leader>cW` checks every step again
+  for each of its reads and writes and never opens `words.toml` for writing; a
+  rename replaces a link instead of following it. "Add to global dictionary"
+  writes the user's own file and is not checked.
 - **The project dictionary reaches codebook as an absolute path.** The server
   takes it in `initializationOptions.configPath`, and 0.3.42 resolves a relative
   value against its own working directory instead of the project root, so the
@@ -861,7 +900,12 @@ when "cleaned up".
   missing file or heading is a warning. Its config is nvim-lspconfig's own
   (`marksman server`, root at `.marksman.toml` or `.git`); it reads Markdown
   only and runs nothing from the project, so it is not behind the trust check.
-  Its document symbols are the headings, which aerial now takes from it.
+  It does follow folder links out of the root and stalls on a FIFO named
+  `*.md`, so in such a project it may read Markdown outside the root or never
+  start; Neovim itself is not held up. `servers/marksman.lua` sets
+  `DOTNET_EnableDiagnostics=0`, so its .NET runtime opens no debug pipes or
+  diagnostic socket in `$TMPDIR`. Its document symbols are the headings, which
+  aerial now takes from it.
 - **lazygit runs in a floating terminal of `core/lazygit.lua`**, not in
   lazygit.nvim: that plugin builds a shell command from the path of the
   current file on every start, so a file reached through a symlink whose
@@ -929,8 +973,10 @@ when "cleaned up".
   In the file tree `O` does not use neo-tree's `expand_all_subnodes` as is:
   that reads the whole subtree from disk, hidden `node_modules` and `.git`
   included. It loads one level at a time and goes down only into folders the
-  tree shows, so a hidden folder stays unread until `.` shows it. `d` moves a
-  node to the trash and `D` removes it for
+  tree shows, so a hidden folder stays unread until `.` shows it. Below the
+  folder it starts from it never enters a folder link, so a link back to a
+  parent cannot make it loop; `O` on a folder link itself still opens it.
+  `d` moves a node to the trash and `D` removes it for
   good: the key that can be taken back is the lower-case one, and `u` (which
   undoes a trash and nothing else) and `U` (restore from the trash) follow
   `d`. On Linux the trash is `gio trash` or, without it, neo-tree's own

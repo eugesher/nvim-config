@@ -14,7 +14,12 @@ stylua --check nvim/                                  # or: npx --yes @johnnymor
 nvim --headless -l scripts/audit-keymaps.lua          # keymap audit, must exit 0
 nvim --headless -l scripts/dump-keymaps.lua --write   # regenerate the key tables in KEYMAP.md
 nvim --headless -c 'lua print(vim.inspect(require("lazy").stats()))' -c qa
+tests/run.sh                                          # characterization suite in a sandbox
 ```
+
+`tests/run.sh` points every XDG directory into a temporary sandbox; snap Neovim
+ignores `HOME`, so `tests/run.lua` replaces `vim.uv.os_homedir` and drops the
+relative `package.path` and `package.cpath` entries, as `init.lua` does.
 
 Inside Neovim: `:Lazy` (`:Lazy sync` updates plugins), `:Mason`,
 `:checkhealth myconfig`, `:messages`.
@@ -278,7 +283,8 @@ Further decisions, explained in README.md ("Implementation notes"):
   `close_node`: it collapses the subtree it closes. `O` expands the subtree; in
   the filesystem source it is a function that scans only the folders the tree
   shows, since neo-tree's `expand_all_subnodes` reads hidden `node_modules` and
-  `.git` from disk too. `d` trashes a node and `D`
+  `.git` from disk too; `O` never enters a folder link below the node it
+  starts from. `d` trashes a node and `D`
   deletes it, so the reversible key is the lower-case one; neo-tree's own `T`
   is gone and the directory search moved from `D` to `F`. `<cr>` (a function:
   open a file, set the root on a folder) and `.` (toggle_hidden) sit in the

@@ -1,7 +1,10 @@
 local spelling = require("settings.lsp.spelling")
+local trust = require("core.trust")
 local user = require("user.settings")
 
 local M = {}
+
+local roots = {}
 
 local function project_dictionary(root)
   local path = user.spelling.project_dictionary
@@ -17,11 +20,47 @@ local function project_dictionary(root)
   return vim.fs.joinpath(root, path)
 end
 
+local function same_file(a, b)
+  if not a or not b then
+    return a == b
+  end
+  return a.ino == b.ino and a.dev == b.dev
+end
+
+local function pin_root(root)
+  local cwd = vim.uv.cwd()
+  local before = vim.uv.fs_stat(".")
+  if not cwd or not before or not vim.uv.chdir(root) then
+    return nil
+  end
+  local pin = { path = vim.uv.cwd(), stat = vim.uv.fs_stat(".") }
+  if not vim.uv.chdir(cwd) or not same_file(vim.uv.fs_stat("."), before) then
+    vim.notify(
+      ("codebook: the working directory %s changed while the project root was checked"):format(cwd),
+      vim.log.levels.ERROR
+    )
+  end
+  if pin.path ~= vim.fs.normalize(root) or not pin.stat then
+    return nil
+  end
+  return pin
+end
+
 local function writable_dictionary(client)
   local path = project_dictionary(client.root_dir)
   local inside = path and client.root_dir and vim.fs.relpath(client.root_dir, path)
   if not inside then
     return path ~= nil
+  end
+  local pinned = roots[client.id]
+  if not pinned or not same_file(vim.uv.fs_stat(client.root_dir), pinned.stat) then
+    vim.notify(
+      ("codebook: words not added, %s is not the real folder the server started in"):format(
+        client.root_dir
+      ),
+      vim.log.levels.WARN
+    )
+    return false
   end
   local dir = client.root_dir
   for part in vim.gsplit(inside, "/", { plain = true }) do
@@ -80,11 +119,15 @@ M.config = {
   handlers = {
     ["textDocument/publishDiagnostics"] = spelling.handler,
   },
+  on_exit = function(_, _, client_id)
+    roots[client_id] = nil
+  end,
   commands = {
     ["codebook.addWord"] = add_lowercase,
     ["codebook.addWordGlobal"] = add_lowercase,
   },
   on_init = function(client)
+    roots[client.id] = client.root_dir and pin_root(client.root_dir) or nil
     local request = client.request
     ---@diagnostic disable-next-line: duplicate-set-field
     client.request = function(self, method, params, ...)
@@ -141,31 +184,202 @@ local function unknown_words(bufnr, client)
   return words
 end
 
-local function read_file(path)
-  local file = io.open(path, "r")
-  if not file then
+local function in_folder(root, pinned, parts, create, action, missing)
+  local cwd = vim.uv.cwd()
+  local before = vim.uv.fs_stat(".")
+  if not cwd or not before or not vim.uv.chdir(root) then
     return nil
   end
-  local text = file:read("*a")
-  file:close()
-  return text
+  local ok, result = xpcall(function()
+    if pinned and not same_file(vim.uv.fs_stat("."), pinned) then
+      return nil
+    end
+    for _, part in ipairs(parts) do
+      local stat = vim.uv.fs_lstat(part)
+      if not stat and not create then
+        return missing
+      end
+      if not stat then
+        vim.uv.fs_mkdir(part, 493)
+        stat = vim.uv.fs_lstat(part)
+      end
+      if
+        not stat
+        or stat.type ~= "directory"
+        or not vim.uv.chdir(part)
+        or not same_file(vim.uv.fs_stat("."), stat)
+      then
+        return nil
+      end
+    end
+    return action()
+  end, debug.traceback)
+  if not vim.uv.chdir(cwd) or not same_file(vim.uv.fs_stat("."), before) then
+    vim.notify(
+      ("codebook: the working directory %s changed while the dictionary was written, now %s"):format(
+        cwd,
+        vim.uv.cwd() or "?"
+      ),
+      vim.log.levels.ERROR
+    )
+  end
+  if not ok then
+    error(result)
+  end
+  return result
 end
 
-local function write_file(path, text)
-  vim.fn.mkdir(vim.fs.dirname(path), "p")
-  local file = assert(io.open(path, "w"))
-  file:write(text)
-  file:close()
+local function dictionary_location(client, path)
+  local rel = client.root_dir and vim.fs.relpath(client.root_dir, path)
+  if rel then
+    local pinned = roots[client.id]
+    if not pinned then
+      return nil
+    end
+    local parts = vim.split(rel, "/", { plain = true })
+    local name = table.remove(parts)
+    return pinned.path, pinned.stat, parts, name
+  end
+  local dir = vim.fs.dirname(path)
+  pcall(vim.fn.mkdir, dir, "p")
+  return dir, nil, {}, vim.fs.basename(path)
+end
+
+local function read_dictionary(client, path)
+  local root, pinned, parts, name = dictionary_location(client, path)
+  local found = root
+    and in_folder(root, pinned, parts, false, function()
+      local stat = vim.uv.fs_lstat(name)
+      if not stat then
+        return { true }
+      end
+      local text = stat.type == "file" and trust.read_file(name, user.treesitter.max_filesize, stat)
+      return { text ~= false and text ~= nil, text or nil, stat }
+    end, { true })
+  if not found then
+    return false
+  end
+  return found[1], found[2], found[3]
+end
+
+local function write_dictionary(client, path, text, expect)
+  local root, pinned, parts, name = dictionary_location(client, path)
+  if not root then
+    return nil
+  end
+  return in_folder(root, pinned, parts, not expect, function()
+    if not same_file(vim.uv.fs_lstat(name), expect) then
+      return nil
+    end
+    local tmp = ("%s.%d.%d.tmp"):format(name, vim.uv.os_getpid(), vim.uv.hrtime())
+    local fd = vim.uv.fs_open(tmp, "wx", expect and bit.band(expect.mode, 511) or 438)
+    if not fd then
+      return nil
+    end
+    local written = vim.uv.fs_write(fd, text, 0) == #text
+    local stat = written and vim.uv.fs_fstat(fd) or nil
+    vim.uv.fs_close(fd)
+    if
+      not stat
+      or not same_file(vim.uv.fs_lstat(name), expect)
+      or not vim.uv.fs_rename(tmp, name)
+    then
+      vim.uv.fs_unlink(tmp)
+      return nil
+    end
+    return stat
+  end)
+end
+
+local function save_copy(text)
+  local dir = vim.fs.joinpath(vim.fn.stdpath("state"), "myconfig")
+  vim.fn.mkdir(dir, "p", 448)
+  local copy = vim.fs.joinpath(dir, ("codebook-words-%d.toml"):format(vim.uv.hrtime()))
+  local fd = vim.uv.fs_open(copy, "wx", 384)
+  if not fd then
+    return nil
+  end
+  local written = vim.uv.fs_write(fd, text, 0) == #text
+  vim.uv.fs_close(fd)
+  if not written then
+    vim.uv.fs_unlink(copy)
+    return nil
+  end
+  return copy
+end
+
+local function remove_dictionary(client, path, expect)
+  local root, pinned, parts, name = dictionary_location(client, path)
+  return root
+    and in_folder(root, pinned, parts, false, function()
+      return same_file(vim.uv.fs_lstat(name), expect) and vim.uv.fs_unlink(name) or nil
+    end)
 end
 
 local function words_array(text)
   local head = text:match("^()words%s*=%s*%[") or text:match("\n()words%s*=%s*%[")
+  local lines = "\n" .. text
+  local keys = select(2, lines:gsub("\n[ \t]*[\"']?words[\"']?[ \t]*=", ""))
+  if
+    keys > (head and 1 or 0)
+    or text:sub(1, 3) == "\239\187\191"
+    or text:find('"""', 1, true)
+    or text:find("'''", 1, true)
+    or lines:find("\n[ \t]*[\"']?words[\"']?[ \t]*%.")
+    or lines:find("\n[ \t]*%[+[ \t]*[\"']?words")
+    or lines:find('\n[ \t]*"[^"\n]*\\')
+  then
+    return false
+  end
   if not head then
     return nil
   end
+  if ("\n" .. text:sub(1, head - 1)):find("\n[ \t]*%[") then
+    return false
+  end
   local open = text:find("[", head, true)
   local _, close = text:find("%b[]", open)
+  local body = close and text:sub(open + 1, close - 1):gsub('"[^"\\\n]*"', "")
+  if not body or body:find("[^%s,]") then
+    return false
+  end
   return head, close
+end
+
+local function utf8_valid(word)
+  local i = 1
+  while i <= #word do
+    local c, n, lo, hi = word:byte(i), 0, 0x80, 0xBF
+    if c >= 0xC2 and c <= 0xDF then
+      n = 1
+    elseif c == 0xE0 then
+      n, lo = 2, 0xA0
+    elseif c == 0xED then
+      n, hi = 2, 0x9F
+    elseif c >= 0xE1 and c <= 0xEF then
+      n = 2
+    elseif c == 0xF0 then
+      n, lo = 3, 0x90
+    elseif c == 0xF4 then
+      n, hi = 3, 0x8F
+    elseif c >= 0xF1 and c <= 0xF3 then
+      n = 3
+    elseif c >= 0x80 then
+      return false
+    end
+    for j = 1, n do
+      local b = word:byte(i + j)
+      if not b or b < (j == 1 and lo or 0x80) or b > (j == 1 and hi or 0xBF) then
+        return false
+      end
+    end
+    i = i + n + 1
+  end
+  return true
+end
+
+local function plain_word(word)
+  return word ~= "" and not word:find('[%c%s"\\#%[%]]') and utf8_valid(word)
 end
 
 local function dictionary_words(text)
@@ -219,7 +433,8 @@ local function project_words(results)
   local seen, words = {}, {}
   for _, items in pairs(results) do
     for _, item in ipairs(items) do
-      local word = vim.fn.tolower(item.user_data and item.user_data.word or "")
+      local word = item.user_data and item.user_data.word or ""
+      word = plain_word(word) and vim.fn.tolower(word) or ""
       if word ~= "" and not seen[word] then
         seen[word] = true
         words[#words + 1] = word
@@ -250,15 +465,58 @@ function M.rewrite_dictionary()
   if not path or not writable_dictionary(client) then
     return
   end
-  local original = read_file(path)
+  if not (client.root_dir and vim.fs.relpath(client.root_dir, path)) then
+    path = vim.uv.fs_realpath(path) or path
+  end
+  local readable, original, original_stat = read_dictionary(client, path)
+  if not readable or words_array(original or "") == false then
+    vim.notify(
+      ("codebook: %s is not a dictionary this key can rewrite"):format(path),
+      vim.log.levels.WARN
+    )
+    return
+  end
   local before = dictionary_words(original)
+  local copy = original and save_copy(original)
+  if original and not copy then
+    vim.notify("codebook: cannot keep a copy of the dictionary, left alone", vim.log.levels.WARN)
+    return
+  end
+  local function finished()
+    if copy then
+      vim.uv.fs_unlink(copy)
+    end
+  end
+  local ok, current = pcall(write_dictionary, client, path, with_words(original, {}), original_stat)
+  if not ok or not current then
+    finished()
+    vim.notify(
+      ("codebook: %s changed or cannot be written, left alone"):format(path),
+      vim.log.levels.WARN
+    )
+    return
+  end
+  local function changed()
+    vim.notify(
+      ("codebook: %s changed or cannot be written during the rewrite%s"):format(
+        path,
+        copy and ", the old dictionary is in " .. copy or ""
+      ),
+      vim.log.levels.WARN
+    )
+  end
   local function restore()
     rewriting = nil
     if original then
-      write_file(path, original)
+      local ok, written = pcall(write_dictionary, client, path, original, current)
+      if not ok or not written then
+        changed()
+        return
+      end
     else
-      os.remove(path)
+      pcall(remove_dictionary, client, path, current)
     end
+    finished()
     vim.notify("codebook: project dictionary left as it was")
   end
   local function rewrite(results)
@@ -268,7 +526,12 @@ function M.rewrite_dictionary()
       return
     end
     local words, seen = project_words(results)
-    write_file(path, with_words(original, words))
+    local ok, written = pcall(write_dictionary, client, path, with_words(original, words), current)
+    if not ok or not written then
+      changed()
+      return
+    end
+    finished()
     spelling.clear_project()
     spelling.wait_for_dictionary(client, words, false, function() end)
     local added, removed = 0, 0
@@ -286,7 +549,6 @@ function M.rewrite_dictionary()
       )
     )
   end
-  write_file(path, with_words(original, {}))
   if next(before) then
     vim.notify("codebook: waiting for the server to reload the project dictionary")
   end
