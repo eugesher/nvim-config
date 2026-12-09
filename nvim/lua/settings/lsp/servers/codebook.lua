@@ -7,6 +7,7 @@ local M = {}
 
 local roots = {}
 local started = {}
+local refusals = {}
 
 local KEPT_COPIES = 5
 
@@ -31,6 +32,43 @@ local function same_file(a, b)
   return a.ino == b.ino and a.dev == b.dev
 end
 
+local function has_acl(path)
+  local ok, ffi = pcall(require, "ffi")
+  if not ok then
+    return true
+  end
+  pcall(ffi.cdef, "long lgetxattr(const char *path, const char *name, void *value, size_t size);")
+  local found, size = pcall(function()
+    return tonumber(ffi.C.lgetxattr(path, "system.posix_acl_access", nil, 0))
+  end)
+  return not found or size ~= -1
+end
+
+local function open_folder(path)
+  local uid = vim.uv.getuid()
+  local private_group = vim.uv.getgid() == uid
+  local child, dir = path, vim.fs.dirname(path)
+  while true do
+    local stat = vim.uv.fs_lstat(dir)
+    if not stat or stat.type ~= "directory" then
+      return child
+    end
+    local mode = stat.mode
+    local sticky = bit.band(mode, 512) ~= 0
+    local by_others = bit.band(mode, 2) ~= 0
+    local by_group = bit.band(mode, 16) ~= 0
+      and (stat.gid ~= vim.uv.getgid() or not private_group or has_acl(dir))
+    if (stat.uid ~= uid and stat.uid ~= 0) or ((by_others or by_group) and not sticky) then
+      return child
+    end
+    local parent = vim.fs.dirname(dir)
+    if parent == dir then
+      return nil
+    end
+    child, dir = dir, parent
+  end
+end
+
 local function pin_root(root)
   local cwd = vim.uv.cwd()
   local before = vim.uv.fs_stat(".")
@@ -38,7 +76,7 @@ local function pin_root(root)
     return nil
   end
   if not vim.uv.chdir(root) then
-    return false
+    return false, "no folder there"
   end
   local pin = { path = vim.uv.cwd(), stat = vim.uv.fs_stat(".") }
   if not vim.uv.chdir(cwd) or not same_file(vim.uv.fs_stat("."), before) then
@@ -48,18 +86,22 @@ local function pin_root(root)
     )
   end
   if pin.path ~= vim.fs.normalize(root) or not pin.stat then
-    return false
+    return false, "a link in its path"
+  end
+  local open = open_folder(pin.path)
+  if open then
+    return false, ("%s can be renamed by another user"):format(open)
   end
   return pin
 end
 
 local function root_pin(client)
   if roots[client.id] == nil and client.root_dir then
-    local pin = pin_root(client.root_dir)
+    local pin, reason = pin_root(client.root_dir)
     if pin and not same_file(pin.stat, started[client.id]) then
-      pin = false
+      pin, reason = false, "not the folder found when codebook started"
     end
-    roots[client.id] = pin
+    roots[client.id], refusals[client.id] = pin, reason
   end
   return roots[client.id] or nil
 end
@@ -73,12 +115,14 @@ local function writable_dictionary(client)
   local pinned = root_pin(client)
   if not pinned then
     local reason = roots[client.id] == nil
-        and "Neovim's working directory no longer exists, so %s could not be checked"
-      or "%s could not be pinned: a link in its path, no folder there, or codebook stopped"
-    vim.notify(
-      ("codebook: words not added, " .. reason):format(client.root_dir),
-      vim.log.levels.WARN
-    )
+        and ("Neovim's working directory no longer exists, so %s could not be checked"):format(
+          client.root_dir
+        )
+      or ("%s could not be pinned: %s"):format(
+        client.root_dir,
+        refusals[client.id] or "codebook stopped"
+      )
+    vim.notify("codebook: words not added, " .. reason, vim.log.levels.WARN)
     return false
   end
   if not same_file(vim.uv.fs_stat(client.root_dir), pinned.stat) then
@@ -150,6 +194,7 @@ M.config = {
   on_exit = function(_, _, client_id)
     roots[client_id] = false
     started[client_id] = nil
+    refusals[client_id] = nil
   end,
   commands = {
     ["codebook.addWord"] = add_lowercase,
@@ -157,12 +202,19 @@ M.config = {
   },
   on_init = function(client)
     if client.root_dir then
-      roots[client.id] = pin_root(client.root_dir)
-      local real = vim.uv.fs_realpath(client.root_dir)
-      started[client.id] = roots[client.id] == nil
-          and real == vim.fs.normalize(client.root_dir)
-          and vim.uv.fs_stat(client.root_dir)
-        or nil
+      roots[client.id], refusals[client.id] = pin_root(client.root_dir)
+      if roots[client.id] == nil then
+        local root = vim.fs.normalize(client.root_dir)
+        local before = vim.uv.fs_realpath(client.root_dir)
+        local stat = vim.uv.fs_lstat(client.root_dir)
+        local after = vim.uv.fs_realpath(client.root_dir)
+        started[client.id] = before == root
+            and after == root
+            and stat
+            and stat.type == "directory"
+            and stat
+          or nil
+      end
     end
     local request = client.request
     ---@diagnostic disable-next-line: duplicate-set-field
@@ -342,6 +394,19 @@ local function save_copy(text)
     vim.uv.fs_unlink(copy)
     return nil
   end
+  local own = vim.uv.fs_stat(copy)
+  if not own then
+    return copy
+  end
+  local function before(a, b)
+    if a.sec ~= b.sec then
+      return a.sec < b.sec
+    end
+    if a.nsec ~= b.nsec or not a.stamp or not b.stamp then
+      return a.nsec < b.nsec
+    end
+    return a.stamp < b.stamp
+  end
   local copies = {}
   for entry, kind in vim.fs.dir(dir) do
     local stat = kind == "file"
@@ -349,15 +414,17 @@ local function save_copy(text)
       and entry:match("^codebook%-words%-%d+%.toml$")
       and vim.uv.fs_lstat(vim.fs.joinpath(dir, entry))
     if stat and stat.type == "file" then
-      copies[#copies + 1] = { name = entry, mtime = stat.mtime }
+      if not before(own.mtime, stat.mtime) then
+        copies[#copies + 1] = {
+          sec = stat.mtime.sec,
+          nsec = stat.mtime.nsec,
+          name = entry,
+          stamp = tonumber(entry:match("%d+")),
+        }
+      end
     end
   end
-  table.sort(copies, function(a, b)
-    if a.mtime.sec ~= b.mtime.sec then
-      return a.mtime.sec < b.mtime.sec
-    end
-    return a.mtime.nsec < b.mtime.nsec
-  end)
+  table.sort(copies, before)
   for i = 1, #copies - KEPT_COPIES + 1 do
     vim.uv.fs_unlink(vim.fs.joinpath(dir, copies[i].name))
   end

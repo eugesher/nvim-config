@@ -310,42 +310,58 @@ comments. Mason installs it automatically.
   `stdpath("state")/myconfig/codebook-words-<n>.toml`, removed again once the
   key is done; a crash, or a rewrite or restore that fails, leaves it there, and
   the notice names it. After writing its copy, each press keeps the four newest
-  others by modification time and removes the rest, so a copy named in a notice
-  goes at the first press after four more that each kept one, in any Neovim,
-  even while that Neovim's key still runs. A crash between creating the new file
-  and the rename leaves a `<name>.<pid>.<n>.tmp` file beside the dictionary.
-  When codebook starts, its root is pinned by changing into it: only a root
-  whose path holds no link is pinned (device and inode), so if the root's path
-  holds a link or no folder when codebook starts, the key refuses until codebook
-  restarts; Neovim resolves folder links in file names, so a project opened
-  through a linked folder is pinned as usual. When Neovim's working directory no
-  longer exists at that moment, the root is pinned at the first key instead,
-  with the same checks, and only if it is still the folder found at the start,
-  and never when the root was a link then. Every read and write starts in that
-  pinned folder and walks down to the dictionary's folder one name at a time,
-  checking each step is a real folder (the same device and inode after changing
-  into it), then uses bare names: a new file opened exclusively and renamed over
-  `words.toml` after checking that it is still the file the key read or wrote
-  last; a rename replaces a link rather than writing through it. A link anywhere
-  on the way, or a root that is no longer that folder, stops the key; missing
-  folders are created (canceling or a failed scan without an old dictionary
-  removes the new file and leaves the empty folder). The working directory is
-  changed back and compared by device and inode; if it was swapped or removed
-  meanwhile, an error says so and Neovim stays where the path now leads, or in
-  the last folder the walk entered. A dictionary that is not a regular file,
-  that starts with a byte order mark, holds a multi-line string, a `words`
-  table, a dotted, quoted, indented or second `words` key, a quoted key with an
-  escape, or a `words` key under a `[table]`, or whose `words` array holds
-  anything but plain strings (a comment, an escape), is left alone, and a word
-  that is not valid UTF-8 or holds a space (no-break and wide spaces too), a
-  quote, a backslash, `#`, a bracket or a character the path keys below refuse
-  (`core/text.lua`) is never written. Words come only from lines before the
-  first one holding a NUL or a carriage return not at its end: codebook 0.3.42
-  breaks lines only at a NUL turned into a newline, and the carriage return rule
-  leaves room for a server that breaks there too. A
-  `spelling.project_dictionary` that leads outside the project, absolute or
-  through `..`, is a file the user chose and is followed if it is a link; only
-  such a setting can point there.
+  others dated no later than it, by modification time (copies of the same time
+  by the number in their name), and removes the rest of those, so a copy named
+  in a notice goes at the first press that saves a copy after four more that
+  each kept one, in any Neovim, even while that Neovim's key still runs. The
+  dates come from the same file system clock; a copy dated after the new one
+  (the clock was set back since) is kept and not counted until the clock passes
+  it. A crash between creating the new file and the rename leaves a
+  `<name>.<pid>.<n>.tmp` file beside the dictionary. When codebook starts, its
+  root is pinned by changing into it: only a root whose path holds no link is
+  pinned (device and inode), so if the root's path holds a link or no folder
+  when codebook starts, the key refuses until codebook restarts. It refuses the
+  same way when the mode bits show that another user could rename the root or a
+  folder above it, and so swap two projects as codebook starts: a folder owned
+  by someone other than the user or root, or writable by others without the
+  sticky bit, or writable by its group without the sticky bit unless that group
+  is the user's private primary group (its id equals the user's) and the folder
+  has no POSIX ACL; a root another user owns in a sticky folder such as `/tmp`
+  is not refused, since that user can change it anyway. The notice names the
+  folder that could be renamed. Users added to that private group, write access
+  an NFSv4 ACL grants, mode bits a network or FUSE file system makes up, and
+  renames a sync client makes for someone else are not detected. Inside a user
+  namespace (Flatpak, toolbox, distrobox) the host's root shows as an unmapped
+  owner, so projects under folders the host's root owns are refused there;
+  Neovim resolves folder links in file names, so a project opened through a
+  linked folder is pinned as usual. When Neovim's working directory no longer
+  exists at that moment, the root is pinned at the first key, command or code
+  action once it exists again, with the same checks, and only if it is still the
+  folder found at the start, and never when the root was a link then. Every read
+  and write starts in that pinned folder and walks down to the dictionary's
+  folder one name at a time, checking each step is a real folder (the same
+  device and inode after changing into it), then uses bare names: a new file
+  opened exclusively and renamed over `words.toml` after checking that it is
+  still the file the key read or wrote last; a rename replaces a link rather
+  than writing through it. A link anywhere on the way, or a root that is no
+  longer that folder, stops the key; missing folders are created (canceling or a
+  failed scan without an old dictionary removes the new file and leaves the
+  empty folder). The working directory is changed back and compared by device
+  and inode; if it was swapped or removed meanwhile, an error says so and Neovim
+  stays where the path now leads, or in the last folder the walk entered. A
+  dictionary that is not a regular file, that starts with a byte order mark,
+  holds a multi-line string, a `words` table, a dotted, quoted, indented or
+  second `words` key, a quoted key with an escape, or a `words` key under a
+  `[table]`, or whose `words` array holds anything but plain strings (a comment,
+  an escape), is left alone, and a word that is not valid UTF-8 or holds a space
+  (no-break and wide spaces too), a quote, a backslash, `#`, a bracket or a
+  character the path keys below refuse (`core/text.lua`) is never written. Words
+  come only from lines before the first one holding a NUL or a carriage return
+  not at its end: codebook 0.3.42 breaks lines only at a NUL turned into a
+  newline, and the carriage return rule leaves room for a server that breaks
+  there too. A `spelling.project_dictionary` that leads outside the project,
+  absolute or through `..`, is a file the user chose and is followed if it is a
+  link; only such a setting can point there.
 - **`<leader>xs` checks the whole project.** Every file codebook handles goes
   into the quickfix list "Spelling issues", opened in Trouble with the cursor in
   it, and neo-tree shows `󰓆 N` behind every file and every collapsed folder
@@ -457,13 +473,14 @@ when "cleaned up".
   changes it: control characters, bytes that are not valid UTF-8, most
   bidirectional and zero-width controls) could run as more than one command or
   read differently when pasted into a terminal, so the keys refuse it with a
-  notice. `core/text.lua` also refuses invisible characters `strtrans()` lets
-  through: the Arabic letter mark, the line and paragraph separators, the soft
-  hyphen, the combining grapheme joiner, the Hangul fillers, the Khmer inherent
-  vowels, the Mongolian variation selectors, the musical, shorthand and
-  hieroglyph format controls, the blank Braille cell, tag characters and the
-  rest of U+E0000-E0FFF, variation selectors U+FE00-FE0F at the start, after an
-  ASCII character or after another selector or joiner, and two joiners in a row.
+  notice. Shell metacharacters are copied as they are, since they show on paste.
+  `core/text.lua` also refuses invisible characters `strtrans()` lets through:
+  the Arabic letter mark, the line and paragraph separators, the soft hyphen,
+  the combining grapheme joiner, the Hangul fillers, the Khmer inherent vowels,
+  the Mongolian variation selectors, the musical, shorthand and hieroglyph
+  format controls, the blank Braille cell, tag characters and the rest of
+  U+E0000-E0FFF, variation selectors U+FE00-FE0F at the start, after an ASCII
+  character or after another selector or joiner, and two joiners in a row.
   Subdivision flags, keycaps such as 1️⃣ and ideographic variation sequences are
   refused with them. The zero-width joiner and non-joiner pass, since Persian
   words and emoji need them.
