@@ -1,3 +1,5 @@
+local pin = require("core.pin")
+local trust = require("core.trust")
 local user = require("user.settings")
 
 local M = {}
@@ -44,7 +46,36 @@ local function formatter(cmd)
   return vim.fn.executable(cmd[1]) == 1 and cmd or nil
 end
 
-M.opts = {
+local function private_dirs()
+  local data = vim.env.XDG_DATA_HOME or vim.fs.normalize("~/.local/share")
+  for _, dir in ipairs({ vim.fn.stdpath("cache") .. "/kulala", data .. "/kulala-core" }) do
+    vim.fn.mkdir(dir, "p", tonumber("700", 8))
+    vim.uv.fs_chmod(dir, tonumber("700", 8))
+  end
+end
+
+local function core_path()
+  local sha256 = user.http.kulala_core_sha256
+  if not sha256 then
+    return nil
+  end
+  local path = vim.fs.joinpath(vim.fn.stdpath("data"), "kulala.nvim", "bin", "kulala-core")
+  if pin.matches(path, sha256, "kulala-core") then
+    return path
+  end
+  if vim.v.exiting == vim.NIL then
+    vim.notify(
+      ("kulala-core is missing or does not match http.kulala_core_sha256, requests fail: %s"):format(
+        path
+      ),
+      vim.log.levels.ERROR
+    )
+  end
+  local refuse = vim.fn.exepath("false")
+  return refuse ~= "" and refuse or "/bin/false"
+end
+
+local opts = {
   kulala_core = {
     path = nil,
     timeout = 60000,
@@ -73,11 +104,7 @@ M.opts = {
       pathresolver = formatter({ "xmllint", "--xpath", "{{path}}", "-" }),
     },
     ["text/xml"] = "application/xml",
-    ["text/html"] = {
-      ft = "html",
-      formatter = formatter({ "prettier", "--stdin-filepath", "file.html" }),
-      pathresolver = nil,
-    },
+    ["text/html"] = { ft = "html", formatter = nil, pathresolver = nil },
     ["application/graphql-response+json"] = "application/json",
   },
 
@@ -125,5 +152,51 @@ M.opts = {
     signs = { folded = ">", expanded = "v" },
   },
 }
+
+local function allowed()
+  local file = vim.api.nvim_buf_get_name(0)
+  local dir = vim.uv.fs_realpath(file:find("^/") and vim.fs.dirname(file) or vim.fn.getcwd())
+  if not dir then
+    return false
+  end
+  local files = {}
+  for name, type in vim.fs.dir(dir) do
+    if
+      (type == "file" or type == "link")
+      and (name:match("%.http$") or name:match("%.rest$") or name == "http-client.env.json")
+    then
+      files[#files + 1] = vim.fs.joinpath(dir, name)
+    end
+  end
+  return trust.approve(
+    "kulala:" .. dir,
+    files,
+    "HTTP requests in " .. dir,
+    "may run the pre- and post-request scripts its .http files hold."
+  )
+end
+
+function M.config(_, options)
+  local ui = require("kulala.ui")
+  for _, method in ipairs({ "open", "open_all", "replay" }) do
+    local run = ui[method]
+    ui[method] = function(...)
+      if allowed() then
+        return run(...)
+      end
+      vim.notify(
+        "kulala: not run, this directory is not trusted (:ProjectTrust)",
+        vim.log.levels.WARN
+      )
+    end
+  end
+  require("kulala").setup(options)
+end
+
+function M.opts()
+  private_dirs()
+  opts.kulala_core.path = core_path()
+  return opts
+end
 
 return M
