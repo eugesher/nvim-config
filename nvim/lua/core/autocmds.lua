@@ -14,9 +14,12 @@ autocmd("TextYankPost", {
 })
 
 local function holds_secrets(name)
-  local tail = vim.fs.basename(name)
+  local tails = { vim.fs.basename(name), vim.fs.basename(vim.fn.resolve(name)) }
   return vim.iter(user.editor.no_undo_files):any(function(pattern)
-    return vim.regex("\\c" .. vim.fn.glob2regpat(pattern)):match_str(tail) ~= nil
+    local regex = vim.regex("\\c" .. vim.fn.glob2regpat(pattern))
+    return vim.iter(tails):any(function(tail)
+      return regex:match_str(tail) ~= nil
+    end)
   end)
 end
 

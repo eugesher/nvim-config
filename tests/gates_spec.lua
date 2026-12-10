@@ -420,6 +420,44 @@ return {
     end,
   },
   {
+    "RULE-020 a link to a file that holds secrets counts as that file",
+    function(t)
+      local shada_option = vim.o.shada
+      package.loaded["core.autocmds"] = nil
+      require("core.autocmds")
+      vim.o.undofile = true
+      local dir = t.project("links", { [".env"] = "LINKED_SECRET=1\n" })
+      local function link(target, name)
+        local path = vim.fs.joinpath(dir, name)
+        assert(vim.uv.fs_symlink(target, path))
+        return vim.fn.fnameescape(path)
+      end
+      vim.cmd.edit(link(".env", "settings.conf"))
+      t.eq(vim.bo.undofile, false, "a link to .env")
+      vim.cmd.edit(link("chain.conf", "outer.conf"))
+      t.eq(vim.bo.undofile, true, "a dangling link to a plain name")
+      vim.cmd.edit(link("missing.pem", "new.conf"))
+      t.eq(vim.bo.undofile, false, "a dangling link to a secret name")
+      vim.cmd.edit(link("settings.conf", "chain.conf"))
+      t.eq(vim.bo.undofile, false, "a chain of links to .env")
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, "plain.ts")))
+      t.eq(vim.bo.undofile, true, "a plain file")
+      vim.cmd("silent! %bwipeout!")
+      package.loaded["core.autocmds"] = nil
+      require("core.autocmds")
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, "plain.ts")))
+      vim.cmd("read " .. link(".env", "read.conf"))
+      vim.cmd('normal! G"lyy')
+      vim.api.nvim_exec_autocmds("VimLeavePre", {})
+      local shada = t.path("main.shada")
+      vim.cmd("wshada! " .. vim.fn.fnameescape(shada))
+      t.ok(not vim.fn.readblob(shada):find("LINKED_SECRET", 1, true), "read through a link")
+      vim.cmd("silent! %bwipeout!")
+      vim.o.shada = shada_option
+      vim.o.undofile = false
+    end,
+  },
+  {
     "RULE-025 the terminal title shows a folder name escaped",
     function(t)
       local dir = t.project("p\a\27]52;c;eA==\aq")

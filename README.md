@@ -637,7 +637,9 @@ when "cleaned up".
   `http-client.private.env.json` would outlive a rotated secret under
   `stdpath("state")/undo`. A `BufReadPre` / `BufNewFile` / `BufFilePost`
   autocmd, and `BufWritePre` for `:w {name}`, turns it off for those
-  buffers, also after `:saveas` or `:file` to such a name, and back on when a
+  buffers, and for a link whose target (followed to the end, dangling or
+  not) has such a name, also after `:saveas` or `:file` to such a name, and
+  back on when a
   buffer is renamed away (a copy written under another name leaves it off);
   an undo file written before stays until deleted. A session that opened,
   wrote or `:read` such a file writes no registers, macros, command, search,
