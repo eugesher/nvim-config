@@ -405,7 +405,9 @@ return {
       vim.cmd("silent saveas " .. vim.fn.fnameescape(vim.fs.joinpath(dir, "sub/.env")))
       t.eq(vim.bo.undofile, false, ":saveas .env")
       vim.cmd("silent file " .. vim.fn.fnameescape(vim.fs.joinpath(dir, "b.ts")))
-      t.eq(vim.bo.undofile, true, ":file b.ts")
+      t.eq(vim.bo.undofile, false, ":file b.ts after .env")
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, "b2.ts")))
+      t.eq(vim.bo.undofile, true, "another buffer")
       vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, ".env")))
       vim.cmd("silent write " .. vim.fn.fnameescape(vim.fs.joinpath(dir, "copy.txt")))
       t.eq(vim.bo.undofile, false, ":write copy.txt from a .env buffer")
@@ -416,6 +418,32 @@ return {
       vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, "c.ts")))
       t.eq(vim.bo.undofile, true, "an empty list")
       vim.cmd("silent! %bwipeout!")
+      vim.o.undofile = false
+    end,
+  },
+  {
+    "RULE-020 a copy saved from a file that holds secrets writes no undo file",
+    function(t)
+      package.loaded["core.autocmds"] = nil
+      require("core.autocmds")
+      local undodir = vim.o.undodir
+      vim.o.undofile = true
+      vim.o.undodir = t.path("undo")
+      vim.fn.mkdir(vim.o.undodir, "p")
+      local dir = t.project("copy", { [".env"] = "OLD_UNDO_SECRET=1\n" })
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, ".env")))
+      vim.api.nvim_buf_set_lines(0, 0, -1, false, { "NEW_UNDO_SECRET=2" })
+      vim.cmd("silent saveas " .. vim.fn.fnameescape(vim.fs.joinpath(dir, "plain.txt")))
+      t.eq(vim.bo.undofile, false, ":saveas plain.txt")
+      vim.api.nvim_buf_set_lines(0, 0, -1, false, { "harmless" })
+      vim.cmd("silent write")
+      vim.cmd("silent file " .. vim.fn.fnameescape(vim.fs.joinpath(dir, "other.txt")))
+      vim.cmd("silent write")
+      vim.cmd("silent edit!")
+      vim.cmd("silent write")
+      t.eq(vim.fn.readdir(vim.o.undodir), {}, "undo files")
+      vim.cmd("silent! %bwipeout!")
+      vim.o.undodir = undodir
       vim.o.undofile = false
     end,
   },

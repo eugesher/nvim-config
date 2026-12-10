@@ -638,10 +638,12 @@ when "cleaned up".
   `stdpath("state")/undo`. A `BufReadPre` / `BufNewFile` / `BufFilePost`
   autocmd, and `BufWritePre` for `:w {name}`, turns it off for those
   buffers, and for a link whose target (followed to the end, dangling or
-  not) has such a name, also after `:saveas` or `:file` to such a name, and
-  back on when a
-  buffer is renamed away (a copy written under another name leaves it off);
-  an undo file written before stays until deleted. A session that opened,
+  not) has such a name, also after `:saveas` or `:file` to such a name or a
+  `:w` to one. It stays off for that buffer until it is wiped out, also
+  after `:saveas` or `:file` to a harmless name: the undo history still
+  holds the secret, and a copy saved that way would write it to the new
+  name's undo file. An undo file written before stays until deleted.
+  A session that opened,
   wrote or `:read` such a file writes no registers, macros, command, search,
   input or expression history and no upper-case global variables to the
   ShaDa file under `stdpath("state")/shada` on exit ('shada' loses `!` and

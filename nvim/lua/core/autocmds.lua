@@ -34,13 +34,9 @@ autocmd({ "BufReadPre", "BufNewFile", "BufFilePost", "BufWritePre" }, {
     if holds_secrets(name) then
       touched_secrets = true
       vim.b[event.buf].no_undo_file = true
+    end
+    if vim.b[event.buf].no_undo_file then
       vim.bo[event.buf].undofile = false
-    elseif
-      vim.b[event.buf].no_undo_file
-      and (event.event ~= "BufWritePre" or name == vim.api.nvim_buf_get_name(event.buf))
-    then
-      vim.b[event.buf].no_undo_file = nil
-      vim.bo[event.buf].undofile = vim.go.undofile
     end
   end,
 })
