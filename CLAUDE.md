@@ -213,7 +213,8 @@ These look like mistakes or omissions and are not. Change them only on request.
     after the same prompt (`lazygit:<main worktree>`) has allowed the
     repository's lazygit configs, the origin files of command-running git
     settings and its executable hooks, those of its populated submodules
-    included; `git.autoFetch` is off.
+    included (its checks run git with `core.fsmonitor=false` and without
+    `GIT_CONFIG`); `git.autoFetch` is off.
   - `core/env.lua` sets `core.fsmonitor=false` for every git Neovim starts,
     so a repository's `core.fsmonitor` never runs, and auto-session's
     `git_use_branch_name` is a function around `vim.system`, so a directory

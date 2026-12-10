@@ -298,7 +298,7 @@ local function ask(subject, changed, what)
   local reason = changed and "changed since it was allowed" or "not decided yet"
   local ok, choice = pcall(
     vim.fn.confirm,
-    ("%s (%s) %s Run it?"):format(subject, reason, what),
+    ("%s (%s) %s Run it?"):format(vim.fn.strtrans(subject), reason, vim.fn.strtrans(what)),
     "&Allow\n&Deny\n&Ignore",
     3
   )

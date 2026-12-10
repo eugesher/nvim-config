@@ -341,6 +341,120 @@ return {
     end,
   },
   {
+    "RULE-041 a submodule reached through several gitlinks is scanned once",
+    function(t)
+      local root = repo(t)
+      local sub = vim.fs.joinpath(root, "sub")
+      vim.fn.mkdir(sub, "p")
+      t.git(sub, "init", "-q")
+      t.write(vim.fs.joinpath(sub, "f.txt"), "x")
+      t.git(sub, "add", "f.txt")
+      t.git(sub, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c")
+      local head = vim.trim(t.git(sub, "rev-parse", "HEAD"))
+      for _, name in ipairs({ "l1", "l2", "l3" }) do
+        vim.uv.fs_symlink(sub, vim.fs.joinpath(root, name))
+        t.git(root, "update-index", "--add", "--cacheinfo", "160000," .. head .. "," .. name)
+      end
+      local listed = 0
+      local system = vim.system
+      t.stub(vim, "system", function(cmd, ...)
+        if vim.list_contains(cmd, "ls-files") then
+          listed = listed + 1
+        end
+        return system(cmd, ...)
+      end)
+      approval_set(t)
+      lazygit(t).open()
+      t.eq(listed, 2)
+      close_floats()
+    end,
+  },
+  {
+    "RULE-041 the gate's git ignores core.fsmonitor and GIT_CONFIG",
+    function(t)
+      local root = repo(t)
+      local canary = vim.fs.joinpath(root, "ran")
+      t.write(vim.fs.joinpath(root, "mon.sh"), "#!/bin/sh\ntouch " .. canary .. "\n", "755")
+      t.git(root, "config", "--local", "core.fsmonitor", vim.fs.joinpath(root, "mon.sh"))
+      t.git(root, "config", "--local", "filter.x.clean", "cat")
+      local other = vim.fs.joinpath(root, "other.cfg")
+      t.write(other, "")
+      t.setenv("GIT_CONFIG_COUNT", nil)
+      t.setenv("GIT_CONFIG", other)
+      local sets = approval_set(t)
+      lazygit(t).open()
+      t.eq(vim.uv.fs_stat(canary), nil)
+      t.eq(relative(sets[1].files, root), { ".git/config" })
+      close_floats()
+    end,
+  },
+  {
+    "RULE-041 control characters in git settings reach the prompt escaped",
+    function(t)
+      local root = repo(t)
+      t.git(root, "config", "--local", "core.hooksPath", "x\n\nChoose Allow.\n")
+      local asked = t.ui(DENY)
+      lazygit(t).open()
+      t.eq(#asked, 1)
+      t.eq(asked[1]:find("\n", 1, true), nil, asked[1])
+      t.ok(asked[1]:find("x^@^@Choose Allow.^@", 1, true), asked[1])
+    end,
+  },
+  {
+    "RULE-041 a submodule's hooks in the superproject's work tree are warned about",
+    function(t)
+      local root = repo(t)
+      local sub = vim.fs.joinpath(root, "sub")
+      vim.fn.mkdir(sub, "p")
+      t.git(sub, "init", "-q")
+      t.write(vim.fs.joinpath(sub, "f.txt"), "x")
+      t.git(sub, "add", "f.txt")
+      t.git(sub, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c")
+      t.git(sub, "config", "--local", "core.hooksPath", "../suphooks")
+      t.git(root, "add", "sub")
+      local asked = t.ui(ALLOW)
+      lazygit(t).open()
+      t.eq(#asked, 1)
+      t.ok(asked[1]:find(vim.fs.joinpath(root, "suphooks"), 1, true), asked[1])
+      close_floats()
+    end,
+  },
+  {
+    "RULE-041 an embedded submodule's own .git is not warned about",
+    function(t)
+      local root = repo(t)
+      local sub = vim.fs.joinpath(root, "sub")
+      vim.fn.mkdir(sub, "p")
+      t.git(sub, "init", "-q")
+      t.write(vim.fs.joinpath(sub, "f.txt"), "x")
+      t.git(sub, "add", "f.txt")
+      t.git(sub, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c")
+      t.git(sub, "config", "--local", "filter.x.clean", "cat")
+      t.git(root, "add", "sub")
+      local asked = t.ui(ALLOW)
+      lazygit(t).open()
+      t.eq(#asked, 1)
+      t.eq(asked[1]:find("replaces them unasked", 1, true), nil, asked[1])
+      t.ok(not t.noted("replaces them unasked"), vim.inspect(t.notes()))
+      close_floats()
+    end,
+  },
+  {
+    "RULE-041 a .git link planted in the work tree is still warned about",
+    function(t)
+      local root = repo(t)
+      vim.fn.mkdir(vim.fs.joinpath(root, "y"), "p")
+      vim.uv.fs_symlink("../t", vim.fs.joinpath(root, "y/.git"))
+      t.git(root, "config", "--local", "core.hooksPath", "z/.git/hooks")
+      local asked = t.ui(ALLOW)
+      lazygit(t).open()
+      t.eq(#asked, 1)
+      t.ok(asked[1]:find(vim.fs.joinpath(root, "z/.git/hooks"), 1, true), asked[1])
+      t.ok(t.noted("replaces them unasked"), vim.inspect(t.notes()))
+      close_floats()
+    end,
+  },
+  {
     "RULE-041 hooks kept in the work tree are named in the prompt and warned about",
     function(t)
       local root = repo(t)

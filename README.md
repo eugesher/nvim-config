@@ -985,7 +985,13 @@ when "cleaned up".
     files aside;
   - the same settings files and hooks of every populated submodule (a gitlink
     in the index whose folder holds a `.git`), since lazygit's `git status`
-    runs git in each of them; deeper than eight levels, lazygit does not start.
+    runs git in each of them; a folder reached twice is read once, and deeper
+    than eight levels, beyond 256 repositories or after ten seconds of
+    reading, lazygit does not start, as when a submodule's folder cannot be
+    resolved.
+
+  The git these checks run ignores `core.fsmonitor` and an exported
+  `GIT_CONFIG`, which would hide the repository's own settings from the list.
 
   Each must be a regular file of at most 64 MB, and the whole set goes through
   the same Allow / Deny / Ignore prompt as a project root, keyed
@@ -998,9 +1004,10 @@ when "cleaned up".
   (`core.hooksPath=.githooks`, `include.path=../shared.cfg`), a branch
   switched inside lazygit replaces it with that branch's version unasked, so
   the prompt names those paths and every start warns about them (submodules
-  included; a bare repository has no work tree). A repository
-  opened from lazygit's own repository menu skips the check, and so do the
-  scripts a hook manager's stubs call (husky, lefthook):
+  included, in their own work tree or a parent's, never under the `.git` of
+  a repository the check reads; a bare repository has no work tree). A
+  repository opened from lazygit's own repository menu skips the check, and
+  so do the scripts a hook manager's stubs call (husky, lefthook):
   the stubs are in the set, the tracked scripts behind them are not. A second
   `<leader>gg` while the
   float is open goes back to it instead of starting another lazygit. The float
@@ -1294,8 +1301,10 @@ when "cleaned up".
 
   The first time one of these tools needs a root, `trust.lua` asks: the
   prompt names the directory, says whether it is new or changed since it was
-  allowed, and offers Allow, Deny and Ignore (the default). The answer is kept
-  in `stdpath("state")/myconfig/trust.json` (directory 700, file 600):
+  allowed, and offers Allow, Deny and Ignore (the default); control
+  characters in its text are shown escaped (a newline as `^@`). The answer
+  is kept in `stdpath("state")/myconfig/trust.json` (directory 700, file
+  600):
   - Allow holds while the root's fingerprint (below) stays the same; any
     change asks again.
   - Deny holds whatever changes, until it is removed.

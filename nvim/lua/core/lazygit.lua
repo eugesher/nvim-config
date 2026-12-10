@@ -59,15 +59,23 @@ end
 
 local function git_output(args, opts)
   opts = opts or {}
+  local env = vim.fn.environ()
+  env.GIT_CONFIG = nil
+  for _, name in ipairs(opts.clear or {}) do
+    env[name] = nil
+  end
   local ok, job = pcall(
     vim.system,
-    vim.list_extend({ "git" }, args),
-    { text = true, env = opts.env, clear_env = opts.env ~= nil }
+    vim.list_extend({ "git", "-c", "core.fsmonitor=false" }, args),
+    { text = true, env = env, clear_env = true }
   )
   if not ok then
     return nil, nil
   end
   local result = job:wait(opts.timeout or 2000)
+  if not result then
+    return nil, nil
+  end
   return result.code == 0 and result.stdout or nil, result.code
 end
 
@@ -181,13 +189,8 @@ local REPOSITORY_ENV = {
   "GIT_WORK_TREE",
 }
 
-local function submodule_env()
-  local env = vim.fn.environ()
-  for _, name in ipairs(REPOSITORY_ENV) do
-    env[name] = nil
-  end
-  return env
-end
+local MAX_SCANS = 256
+local SCAN_BUDGET_MS = 10000
 
 local function resolve_setting(value, base)
   if value:find("^~/") then
@@ -199,29 +202,53 @@ local function resolve_setting(value, base)
   return value:find("^/") and value or vim.fs.joinpath(base, value)
 end
 
-local function scan(dir, files, moving, depth)
+local function scan(dir, files, moving, depth, state)
   if depth > MAX_DEPTH then
     return ("submodules nest deeper than %d levels"):format(MAX_DEPTH)
   end
-  local env = depth > 0 and submodule_env() or nil
+  state.scans = state.scans + 1
+  if state.scans > MAX_SCANS then
+    return ("more than %d repositories and submodules"):format(MAX_SCANS)
+  end
+  local clear = depth > 0 and REPOSITORY_ENV or nil
   local function git(args, timeout)
-    return git_output(vim.list_extend({ "-C", dir }, args), { env = env, timeout = timeout })
+    local left = state.deadline - vim.uv.hrtime() / 1e6
+    if left <= 0 then
+      return nil
+    end
+    return git_output(
+      vim.list_extend({ "-C", dir }, args),
+      { clear = clear, timeout = math.min(timeout or 2000, math.ceil(left)) }
+    )
   end
   local listing = git({ "config", "--includes", "--show-scope", "--show-origin", "-z", "--list" })
   local hooks = git({ "rev-parse", "--path-format=absolute", "--git-path", "hooks" })
   local index = git({ "ls-files", "--stage", "-z" }, 10000)
   local top = real_path(dir)
+  if vim.uv.hrtime() / 1e6 >= state.deadline then
+    return ("reading the repository and its submodules took over %d s"):format(
+      SCAN_BUDGET_MS / 1000
+    )
+  end
   if not listing or not hooks or not index or not top then
     return "git could not describe " .. dir
   end
-  local base = vim.fs.normalize(dir, { expand_env = false })
+  state.seen[top] = true
+  local roots = vim.list_extend({ top, vim.fs.normalize(dir, { expand_env = false }) }, state.roots)
   local function note(path)
     if not moving or not path then
       return
     end
     for _, form in ipairs({ vim.fs.normalize(path, { expand_env = false }), real_path(path) }) do
-      if in_work_tree(form, top) or in_work_tree(form, base) then
-        moving[form] = true
+      local own = false
+      for _, root in ipairs(roots) do
+        local git = vim.fs.joinpath(root, ".git")
+        own = own or form == git or vim.startswith(form, git .. "/")
+      end
+      for _, root in ipairs(roots) do
+        if not own and in_work_tree(form, root) then
+          moving[form] = true
+        end
       end
     end
   end
@@ -267,18 +294,24 @@ local function scan(dir, files, moving, depth)
       end
     end
   end
-  local seen = {}
+  local outer = state.roots
+  state.roots = roots
   for record in vim.gsplit(index, "\0", { plain = true }) do
     local link = record:match("^160000 %x+ %d+\t(.+)$")
-    local sub = link and not seen[link] and vim.fs.joinpath(dir, link)
-    if sub and vim.uv.fs_lstat(vim.fs.joinpath(sub, ".git")) then
-      seen[link] = true
-      local refused = scan(sub, files, moving, depth + 1)
+    local sub = link and vim.fs.joinpath(dir, link)
+    local populated = sub and vim.uv.fs_lstat(vim.fs.joinpath(sub, ".git"))
+    local real = populated and real_path(sub)
+    if populated and not real then
+      return "git could not describe " .. sub
+    end
+    if real and not state.seen[real] then
+      local refused = scan(sub, files, moving, depth + 1, state)
       if refused then
         return refused
       end
     end
   end
+  state.roots = outer
 end
 
 local function repo_files()
@@ -302,7 +335,12 @@ local function repo_files()
     files[#files + 1] = vim.fs.joinpath(dir, ".lazygit.yml")
   end
   local moving = tree and {} or nil
-  local refused = scan(top, files, moving, 0)
+  local refused = scan(top, files, moving, 0, {
+    scans = 0,
+    seen = {},
+    roots = {},
+    deadline = vim.uv.hrtime() / 1e6 + SCAN_BUDGET_MS,
+  })
   if refused then
     return nil, refused
   end
@@ -343,7 +381,7 @@ function M.open(args)
   local files, main, inside = repo_files()
   if not files then
     vim.notify(
-      "Lazygit not started: " .. (main or "git could not describe the repository"),
+      "Lazygit not started: " .. vim.fn.strtrans(main or "git could not describe the repository"),
       vim.log.levels.WARN
     )
     return
@@ -353,7 +391,9 @@ function M.open(args)
     local stat = real and vim.uv.fs_stat(real)
     if not stat or stat.type ~= "file" or stat.size > 64 * 1024 * 1024 then
       vim.notify(
-        ("Lazygit not started: %s is not a regular file of at most 64 MB"):format(file),
+        ("Lazygit not started: %s is not a regular file of at most 64 MB"):format(
+          vim.fn.strtrans(file)
+        ),
         vim.log.levels.WARN
       )
       return
@@ -361,7 +401,7 @@ function M.open(args)
   end
   local moving = #inside > 0
       and (" Its work tree holds hooks or git configs (%s): a branch switched inside lazygit replaces them unasked."):format(
-        table.concat(inside, ", ")
+        table.concat(vim.tbl_map(vim.fn.strtrans, inside), ", ")
       )
     or ""
   if
