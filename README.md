@@ -174,7 +174,7 @@ plain data the rest of the config reads:
 | `ui.border`                                                  | border of every floating window (`'winborder'`): `none`, `single`, `double`, `rounded`, `solid`, `shadow`, `bold`                                                                        |
 | `ui.panel_height`                                            | height in lines of the bottom panels — Trouble, debugger, test output — which share one split                                                                                            |
 | `ui.nerd_font`                                               | the terminal uses a Nerd Font v3; Neovim cannot see the font, so `:checkhealth myconfig` trusts this flag — set `false` without one                                                      |
-| `ui.title`                                                   | text in the terminal's window and tab title (`'titlestring'`); `%{}` holds a Vim expression, and `fnamemodify(getcwd(), ':t')` is the name of the current directory                      |
+| `ui.title`                                                   | text in the terminal's window and tab title (`'titlestring'`); `%{}` holds a Vim expression, and `strtrans(fnamemodify(getcwd(), ':t'))` is the name of the current directory, escaped   |
 | `colorscheme.enabled`                                        | `false` drops catppuccin and every color tweak of the config: Neovim's default colorscheme, each plugin with its own colors, the other `colorscheme.*` values ignored                    |
 | `colorscheme.flavour`                                        | catppuccin flavor: latte, frappe, macchiato, mocha                                                                                                                                       |
 | `colorscheme.transparent`                                    | let the terminal background show through the editor surfaces instead of `window_bg`                                                                                                      |
@@ -453,7 +453,10 @@ when "cleaned up".
   of the program kitty started, `bash`. `ui.title` is the `'titlestring'`, and
   the `getcwd()` in it follows the root of neo-tree: the tree's `cwd_target`
   points the tab's directory at the root it shows, so `.` on a folder renames
-  the tab as well.
+  the tab as well. Neovim writes the title to the terminal as it is, so
+  `strtrans()` shows control characters in a folder name as `^G`, `^[`:
+  raw, they could end the title sequence and start another (OSC 52 sets the
+  clipboard).
 - **Only Visual mode puts deleted text on the clipboard.** `'clipboard'` is
   `unnamedplus`, so every delete would otherwise replace the system clipboard.
   In Normal mode `d`, `D`, `c`, `C`, `s`, `S`, `x` and `X` write to the black

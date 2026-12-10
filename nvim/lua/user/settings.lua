@@ -36,7 +36,7 @@ return {
     border = "rounded",
     panel_height = 12,
     nerd_font = true,
-    title = "Neovim: %{fnamemodify(getcwd(), ':t')}",
+    title = "Neovim: %{strtrans(fnamemodify(getcwd(), ':t'))}",
   },
 
   colorscheme = {

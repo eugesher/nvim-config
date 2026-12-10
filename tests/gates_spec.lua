@@ -420,6 +420,16 @@ return {
     end,
   },
   {
+    "RULE-025 the terminal title shows a folder name escaped",
+    function(t)
+      local dir = t.project("p\a\27]52;c;eA==\aq")
+      vim.fn.chdir(dir)
+      local title = vim.api.nvim_eval_statusline(require("user.settings").ui.title, {}).str
+      t.ok(not title:find("[%z\1-\31]"), vim.inspect(title))
+      t.ok(title:find("p^G^[]52;c;eA==^Gq", 1, true), vim.inspect(title))
+    end,
+  },
+  {
     "RULE-025 :CoverageRun shows a folder name escaped",
     function(t)
       local dir = t.project("cov\nfake")
