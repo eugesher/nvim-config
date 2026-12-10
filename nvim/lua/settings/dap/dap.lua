@@ -239,6 +239,14 @@ function M.config()
 
   local run = dap.run
   dap.run = function(config, opts)
+    local name = vim.api.nvim_buf_get_name(0)
+    if vim.bo.buftype == "" and name ~= "" and not name:find("^/") then
+      vim.notify(
+        ("dap: not started, %s is not a file path"):format(vim.fn.strtrans(name)),
+        vim.log.levels.WARN
+      )
+      return
+    end
     local cwd = vim.fn.getcwd()
     local own = vim.iter(CWD_FILES):any(function(name)
       return vim.uv.fs_lstat(vim.fs.joinpath(cwd, name)) ~= nil
@@ -252,7 +260,7 @@ function M.config()
     for _, dir in ipairs(dirs) do
       if not trust.allowed_with_parents(dir, NPM_PARENTS) then
         vim.notify(
-          ("dap: not started, %s is not trusted (:ProjectTrust)"):format(dir),
+          ("dap: not started, %s is not trusted (:ProjectTrust)"):format(vim.fn.strtrans(dir)),
           vim.log.levels.WARN
         )
         return

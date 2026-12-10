@@ -170,10 +170,11 @@ plain data the rest of the config reads:
 | `editor.scrolloff`                                           | lines kept above and below the cursor                                                                                                                                                    |
 | `editor.relative_number`                                     | `true`: numbers relative to the cursor (the current line keeps its absolute number); `false`: absolute numbers                                                                           |
 | `editor.readonly_dirs`                                       | files inside a directory with one of these names, at any depth, open with `'readonly'` and `'nomodifiable'`: no edits, no saves; `{}` turns it off                                       |
+| `editor.no_undo_files`                                       | file name patterns, matched without case (`.env`, `*.pem`, `id_rsa`, …), whose buffers keep no undo file under `stdpath("state")/undo`; `{}` turns it off                                |
 | `ui.border`                                                  | border of every floating window (`'winborder'`): `none`, `single`, `double`, `rounded`, `solid`, `shadow`, `bold`                                                                        |
 | `ui.panel_height`                                            | height in lines of the bottom panels — Trouble, debugger, test output — which share one split                                                                                            |
 | `ui.nerd_font`                                               | the terminal uses a Nerd Font v3; Neovim cannot see the font, so `:checkhealth myconfig` trusts this flag — set `false` without one                                                      |
-| `ui.title`                                                   | text in the terminal's window and tab title (`'titlestring'`); `%{}` holds a Vim expression, and `fnamemodify(getcwd(), ':t')` is the name of the current directory                      |
+| `ui.title`                                                   | text in the terminal's window and tab title (`'titlestring'`); `%{}` holds a Vim expression, and `strtrans(fnamemodify(getcwd(), ':t'))` is the name of the current directory, escaped   |
 | `colorscheme.enabled`                                        | `false` drops catppuccin and every color tweak of the config: Neovim's default colorscheme, each plugin with its own colors, the other `colorscheme.*` values ignored                    |
 | `colorscheme.flavour`                                        | catppuccin flavor: latte, frappe, macchiato, mocha                                                                                                                                       |
 | `colorscheme.transparent`                                    | let the terminal background show through the editor surfaces instead of `window_bg`                                                                                                      |
@@ -192,6 +193,7 @@ plain data the rest of the config reads:
 | `http.default_env`                                           | kulala environment on startup, a key of `http/http-client.env.json` (`<leader>he` switches)                                                                                              |
 | `http.kulala_core_sha256`                                    | SHA-256 of the kulala-core binary allowed to run; `nil` lets kulala download a new one (then `sha256sum` it and pin again)                                                               |
 | `trust.git_timeout_ms`                                       | milliseconds the project trust check gives git; when git is slower, project code stays off and a notice names this setting                                                               |
+| `trust.max_files`, `max_mb`                                  | the most files, and megabytes in all, a lazygit or kulala approval reads; a larger set is refused without a prompt                                                                       |
 | `mason.registry`                                             | release tag of the Mason registry the packages are resolved from (`github:mason-org/mason-registry@<tag>`); `nil` follows the latest                                                     |
 | `mason.servers`, `tools`                                     | the Mason version of every language server and tool, installed as `name@version`; `:checkhealth myconfig` warns on a different one                                                       |
 | `spelling.project_dictionary`                                | path of the project dictionary, relative to the project root; `<leader>cw` and `Add to dictionary` write it, `""` leaves codebook to find `codebook.toml` itself                         |
@@ -305,7 +307,66 @@ comments. Mason installs it automatically.
   seconds pass; after the write it waits the same way for the new words to stop
   being flagged, since the reload rechecks every open buffer and clears the
   hints the empty dictionary left there. Pressing the key again while it waits
-  or scans, or a failed scan, puts the old file back unchanged.
+  or scans, or a failed scan, puts the old file back unchanged. Before the first
+  write the old file is copied to
+  `stdpath("state")/myconfig/codebook-words-<n>.toml`, removed again once the
+  key is done; a crash, or a rewrite or restore that fails, leaves it there, and
+  the notice names it. After writing its copy, each press keeps the four newest
+  others dated no later than it, by modification time (copies of the same time
+  by the number in their name), and removes the rest of those, so a copy named
+  in a notice goes at the first press that saves a copy after four more that
+  each kept one, in any Neovim, even while that Neovim's key still runs. The
+  dates come from the same file system clock; a copy dated after the new one
+  (the clock was set back since) is kept and not counted until the clock passes
+  it. A crash between creating the new file and the rename leaves a
+  `<name>.<pid>.<n>.tmp` file beside the dictionary. When codebook starts, its
+  root is pinned by changing into it: only a root whose path holds no link is
+  pinned (device and inode), so if the root's path holds a link or no folder
+  when codebook starts, the key refuses until codebook restarts. It refuses the
+  same way when the mode bits show that another user could rename the root or a
+  folder above it, and so swap two projects as codebook starts: a folder owned
+  by someone other than the user or root, or writable by others without the
+  sticky bit, or writable by its group without the sticky bit unless that group
+  is the user's private primary group (its id equals the user's) and the folder
+  has no POSIX ACL (one that cannot be read counts as present, unless the file
+  system does not support POSIX ACLs); a root another user owns in a sticky
+  folder such as `/tmp` is not refused, since that user can change it anyway.
+  The notice names the folder that could be renamed, also when a folder on the
+  way is swapped while the root is checked. Users added to that private group,
+  write access an NFSv4 ACL grants, mode bits a network or FUSE file system
+  makes up, and renames a sync client makes for someone else are not detected.
+  Inside a user namespace (Flatpak, toolbox, distrobox) the host's root shows as
+  an unmapped owner, so a project is refused there whenever a folder above it
+  belongs to the host's root, as `/` usually does; Neovim resolves folder links
+  in file names, so a project opened through a linked folder is pinned as usual.
+  When Neovim's working directory no longer exists at that moment, the root is
+  pinned at the first key, command or code action once it exists again, with the
+  same checks, and only if it is still the folder found at the start, and never
+  when the root was a link then. Every read and write starts in that pinned
+  folder and walks down to the dictionary's folder one name at a time, checking
+  each step is a real folder (the same device and inode after changing into it),
+  then uses bare names: a new file opened exclusively and renamed over
+  `words.toml` after checking that it is still the file the key read or wrote
+  last; a rename replaces a link rather than writing through it. A link anywhere
+  on the way, or a root that is no longer that folder, stops the key; missing
+  folders are created (canceling or a failed scan without an old dictionary
+  removes the new file and leaves the empty folder). The working directory is
+  changed back and compared by device and inode; if it was swapped or removed
+  meanwhile, an error says so and Neovim stays where the path now leads, or in
+  the last folder the walk entered. A dictionary that is not a regular file,
+  that starts with a byte order mark, holds a multi-line string, a `words`
+  table, a dotted, quoted, indented or second `words` key, a quoted key with an
+  escape, or a `words` key under a `[table]`, or whose `words` array holds
+  anything but plain strings (a comment, an escape), is left alone, and a word
+  that is not valid UTF-8 or holds a space (no-break and wide spaces too), a
+  quote, a backslash, `#`, a bracket or a character the path keys below refuse
+  (`core/text.lua`) is never written. Words come only from lines before the
+  first one holding a NUL or a carriage return not at its end: codebook 0.3.42
+  breaks lines only at a NUL turned into a newline, and the carriage return rule
+  leaves room for a server that breaks there too. A
+  `spelling.project_dictionary` that leads outside the project, absolute or
+  through `..`, is a file the user chose and is followed if it is a link; only
+  such a setting can point there.
 - **`<leader>xs` checks the whole project.** Every file codebook handles goes
   into the quickfix list "Spelling issues", opened in Trouble with the cursor in
   it, and neo-tree shows `󰓆 N` behind every file and every collapsed folder
@@ -392,7 +453,10 @@ when "cleaned up".
   of the program kitty started, `bash`. `ui.title` is the `'titlestring'`, and
   the `getcwd()` in it follows the root of neo-tree: the tree's `cwd_target`
   points the tab's directory at the root it shows, so `.` on a folder renames
-  the tab as well.
+  the tab as well. Neovim writes the title to the terminal as it is, so
+  `strtrans()` shows control characters in a folder name as `^G`, `^[`:
+  raw, they could end the title sequence and start another (OSC 52 sets the
+  clipboard).
 - **Only Visual mode puts deleted text on the clipboard.** `'clipboard'` is
   `unnamedplus`, so every delete would otherwise replace the system clipboard.
   In Normal mode `d`, `D`, `c`, `C`, `s`, `S`, `x` and `X` write to the black
@@ -412,6 +476,22 @@ when "cleaned up".
   write that fails or is declined — a read-only file asks first, the same way
   `:w` does — is reported and stays out of that number. The writes go through
   `BufWritePre`, so format on save runs for a buffer in the background too.
+- **`<leader>by` / `<leader>bY` never copy a control character.** A path holding
+  a newline or another character Neovim would not print as itself (`strtrans()`
+  changes it: control characters, bytes that are not valid UTF-8, most
+  bidirectional and zero-width controls) could run as more than one command or
+  read differently when pasted into a terminal, so the keys refuse it with a
+  notice. Shell metacharacters are copied as they are, since they show on paste.
+  `core/text.lua` also refuses invisible characters `strtrans()` lets through:
+  the Arabic letter mark, the line and paragraph separators, the soft hyphen,
+  the combining grapheme joiner, the Hangul fillers, the Khmer inherent vowels,
+  the Mongolian variation selectors, the musical, shorthand and hieroglyph
+  format controls, the blank Braille cell, tag characters and the rest of
+  U+E0000-E0FFF, variation selectors U+FE00-FE0F at the start, after an ASCII
+  character or after another selector or joiner, and two joiners in a row.
+  Subdivision flags, keycaps such as 1️⃣ and ideographic variation sequences are
+  refused with them. The zero-width joiner and non-joiner pass, since Persian
+  words and emoji need them.
 - **A file buffer takes the place of the empty `[No Name]` buffer.** Neovim
   starts with an unnamed buffer, and opening the first file from neo-tree or a
   picker leaves it behind in the buffer list and in bufferline. The
@@ -437,7 +517,13 @@ when "cleaned up".
   key does what `1ZR` does.
 - **`'inccommand'` stays `nosplit`**, which inc-rename's live preview needs, and
   `'sessionoptions'` includes `localoptions`, without which auto-session loses
-  filetype options and buffer-local keymaps on restore.
+  filetype options and buffer-local keymaps on restore. It leaves out
+  `terminal`: a restored `:terminal` reruns its command at once, against
+  whatever the project holds by then and before the trust check asks again,
+  so terminals are not part of a session. A session saved before still holds
+  its terminals and reruns them on its next restore; delete it from
+  `stdpath("state")/sessions` (`:AutoSession delete`) or let it be saved once
+  without a terminal.
 - **`'timeoutlen'` is 400 ms**, and which-key opens after 200 ms, before an
   ambiguous key times out. TODO jumps are `]td` / `[td` because `]t` / `[t`
   belong to neotest.
@@ -546,6 +632,28 @@ when "cleaned up".
   store in `node_modules/.pnpm/…` included. An LSP edit into such a file fails with
   "Buffer is not 'modifiable'", which vtsls does not send for library code
   anyway; `:setlocal modifiable noreadonly` unlocks one buffer.
+- **Files that hold secrets keep no undo file** (`editor.no_undo_files`):
+  `'undofile'` is on, and its history of a `.env` or
+  `http-client.private.env.json` would outlive a rotated secret under
+  `stdpath("state")/undo`. A `BufReadPre` / `BufNewFile` / `BufFilePost`
+  autocmd, and `BufWritePre` for `:w {name}`, turns it off for those
+  buffers, and for a link whose target (followed to the end, dangling or
+  not) has such a name, also after `:saveas` or `:file` to such a name or a
+  `:w` to one; such a buffer also ignores modelines, so the file cannot turn
+  `'undofile'` back on. It stays off for that buffer until it is wiped out, also
+  after `:saveas` or `:file` to a harmless name: the undo history still
+  holds the secret, and a copy saved that way would write it to the new
+  name's undo file. An undo file written before stays until deleted.
+  A session that opened,
+  wrote or `:read` such a file writes no registers, macros, command, search,
+  input or expression history and no upper-case global variables to the
+  ShaDa file under `stdpath("state")/shada` on exit ('shada' loses `!` and
+  gets `<0`, `:0`, `/0`, `@0`; the histories are emptied), and the registers,
+  histories and upper-case globals the file held from earlier sessions are
+  dropped with them;
+  marks, the jump list, the old-files list and the buffer list stay. Output
+  of `:read !cmd` or a terminal is not covered, and a `:wshada` run before,
+  followed by a crash, keeps what it wrote.
 
 ### LSP
 
@@ -745,8 +853,13 @@ when "cleaned up".
   dictionary", "Add current file to ignore list") is refused, with a notice,
   when `.codebook` or `words.toml` under the project root is a symbolic link:
   codebook would write `words = [...]` over whatever file it points at,
-  `~/.bashrc` included. "Add to global dictionary" writes the user's own file
-  and is not checked.
+  `~/.bashrc` included, and when the project root could not be pinned (see
+  `<leader>cW` above) or is no longer that folder at the moment of the command;
+  codebook itself then writes by path, so a swap after that check still
+  reaches the server (the SEC-059 limit). `<leader>cW` checks every step again
+  for each of its reads and writes and never opens `words.toml` for writing; a
+  rename replaces a link instead of following it. "Add to global dictionary"
+  writes the user's own file and is not checked.
 - **The project dictionary reaches codebook as an absolute path.** The server
   takes it in `initializationOptions.configPath`, and 0.3.42 resolves a relative
   value against its own working directory instead of the project root, so the
@@ -755,9 +868,13 @@ when "cleaned up".
   result into `params.initializationOptions`: `config.init_options` has already
   been copied into the initialize request by then, and a change made there
   arrives nowhere. `.codebook` is a root marker as well, so a project whose only
-  mark is its dictionary is still recognized. Without `configPath` a project
-  without a `codebook.toml` loses every added word without a message: the server
-  has no file to save to.
+  mark is its dictionary is still recognized. The root is found by `root_dir`
+  walking up from the buffer's name as written, so a `$NAME` in a folder name
+  stays literal and the project is pinned as usual; `root_markers` is empty, so
+  a buffer without a root is not given one by Neovim's own search, and a file
+  buffer whose name is not an absolute path (`foo://…`) gets no codebook at all.
+  Without `configPath` a project without a `codebook.toml` loses every added
+  word without a message: the server has no file to save to.
 - **Added words are lowered on the client.** codebook 0.3.42 stores a word in
   the case the command hands it, so `NVI` and `nvi` could both end up in the
   file. The client config maps `codebook.addWord` and `codebook.addWordGlobal`
@@ -861,7 +978,12 @@ when "cleaned up".
   missing file or heading is a warning. Its config is nvim-lspconfig's own
   (`marksman server`, root at `.marksman.toml` or `.git`); it reads Markdown
   only and runs nothing from the project, so it is not behind the trust check.
-  Its document symbols are the headings, which aerial now takes from it.
+  It does follow folder links out of the root and stalls on a FIFO named
+  `*.md`, so in such a project it may read Markdown outside the root or never
+  start; Neovim itself is not held up. `servers/marksman.lua` sets
+  `DOTNET_EnableDiagnostics=0`, so its .NET runtime opens no debug pipes or
+  diagnostic socket in `$TMPDIR`. Its document symbols are the headings, which
+  aerial now takes from it.
 - **lazygit runs in a floating terminal of `core/lazygit.lua`**, not in
   lazygit.nvim: that plugin builds a shell command from the path of the
   current file on every start, so a file reached through a symlink whose
@@ -879,24 +1001,79 @@ when "cleaned up".
   - when any repository-scope setting runs commands (`filter.*`, `diff.*`,
     `difftool.*`, `mergetool.*`, `gpg.*`, `include*`, `trailer.*`,
     `submodule.*.update`, `core.pager`, `core.sshCommand`,
-    `core.alternateRefsCommand`, `core.hooksPath`, `remote.*.vcs` and the
-    like), every file those settings come from: git lists them with
-    `config --includes --show-scope --show-origin -z`, run in the work tree's
-    top directory because it prints the origins relative to it, so
-    `.git/config`, `.git/config.worktree` and included files at any depth all
-    count, whatever their names hold, from any directory Neovim was started
-    in; an origin that does not exist keeps lazygit from starting;
+    `core.alternateRefsCommand`, `core.hooksPath`, `remote.*.vcs` and the like)
+    or steers the network (`http.*`, whose `cookieFile` a fetch writes,
+    `url.*`, `remote.*.proxy`),
+    every file those settings come from: git lists them with `config --includes
+    --show-scope --show-origin -z`, run in the work tree's top directory because
+    it prints the origins relative to it, so `.git/config`,
+    `.git/config.worktree` and included files at any depth all count, whatever
+    their names hold, from any directory Neovim was started in; each origin
+    counts under its real path, resolved link by link in Neovim, and one that
+    does not exist, cannot be resolved or passes through `/proc`
+    (`/proc/self/cwd`, `/dev/fd` and the like name another file in every
+    process) keeps lazygit from starting, as does any `includeIf` in the
+    repository's settings, whose file git reads only while its condition holds
+    (`onbranch:` changes inside lazygit);
   - every executable hook in the hooks directory git uses
     (`rev-parse --git-path hooks`, which follows `core.hooksPath`), `.sample`
-    files aside.
+    files aside;
+  - the same settings files and hooks of every populated submodule (a gitlink
+    in the index whose folder holds a `.git`), since lazygit's `git status`
+    runs git in each of them, and the lazygit configs a submodule entered
+    inside lazygit loads: `lazygit.yml` in its common git directory and
+    `.lazygit.yml` in every parent of its folder, the superproject's own
+    included, and for a gitlink not populated yet (`git submodule update` can
+    populate it inside lazygit) `.lazygit.yml` in every folder above it and
+    `lazygit.yml` under `.git/modules/` by its path or its `.gitmodules` name
+    (a `.gitmodules` git cannot read keeps lazygit from starting);
+  - for the repository and every submodule the check reads, every entry
+    under `modules/` in its own git directory (`.git/worktrees/<name>/` in a
+    linked worktree), the git directories of its populated submodules aside:
+    a submodule update inside lazygit reuses such a git directory, hooks and
+    settings included, whatever branch it comes from. The prompt names them,
+    and the approval holds while each file there keeps its mode, inode,
+    size and change time; loose objects and packs beside a `HEAD` only have
+    to be plain files and neither count nor change it; a link, a
+    special file, a `commondir`, `gitdir` or `*.lock` file there keeps
+    lazygit from starting, as does a `config` or `config.worktree` there
+    with an `includeIf`, `core.hooksPath`, an include outside that
+    `modules/` or a `core.worktree` outside the work tree;
+    a folder reached twice is read once, and beyond `trust.max_files` files,
+    or entries, deeper than eight levels, beyond 256 repositories or after
+    ten seconds of reading, the index included, lazygit does not start, as
+    when a submodule's folder cannot be resolved;
+  - all of the above for every other worktree of the repository and of each
+    submodule, which lazygit's Worktrees tab can switch to (`git worktree
+    list`), told apart by git directory and checked as the work tree git
+    finds there; bare entries, folders that are gone and folders git cannot
+    enter (a stale link after a move: `git worktree repair` brings them back)
+    are skipped, while a path that cannot be resolved, through `/proc` say,
+    or a worktree git describes from another work tree (a shared
+    `core.worktree` with `extensions.worktreeConfig`) keeps lazygit from
+    starting; each worktree takes its share of the ten seconds and of the
+    256 repositories.
 
-  Each must be a regular file of at most 64 MB, and the whole set goes through
+  The git these checks run ignores `core.fsmonitor` and an exported
+  `GIT_CONFIG`, which would hide the repository's own settings from the list.
+
+  Each must be a regular file of at most 64 MB, the set at most
+  `trust.max_files` files and `trust.max_mb` MB in all (else lazygit does not
+  start and says why, unasked), and the whole set goes through
   the same Allow / Deny / Ignore prompt as a project root, keyed
   `lazygit:<main worktree>` in `trust.json`: one question per repository, asked
   again when any of those files changes, and `:ProjectTrust` lists, forgets
   and denies it. When git cannot describe the repository, lazygit does not
-  start. A repository opened from lazygit's own repository menu skips the
-  check, and so do the scripts a hook manager's stubs call (husky, lefthook):
+  start. The answer covers those files as they are when lazygit starts: when
+  the hooks directory, a settings file or an include target lies in the work
+  tree, as written or as resolved, even missing or a link out of it
+  (`core.hooksPath=.githooks`, `include.path=../shared.cfg`), a branch
+  switched inside lazygit replaces it with that branch's version unasked, so
+  the prompt names those paths and every start warns about them (submodules
+  included, in their own work tree or a parent's, never under the `.git` of
+  a repository the check reads; a bare repository has no work tree). A
+  repository opened from lazygit's own repository menu skips the check, and
+  so do the scripts a hook manager's stubs call (husky, lefthook):
   the stubs are in the set, the tracked scripts behind them are not. A second
   `<leader>gg` while the
   float is open goes back to it instead of starting another lazygit. The float
@@ -929,8 +1106,10 @@ when "cleaned up".
   In the file tree `O` does not use neo-tree's `expand_all_subnodes` as is:
   that reads the whole subtree from disk, hidden `node_modules` and `.git`
   included. It loads one level at a time and goes down only into folders the
-  tree shows, so a hidden folder stays unread until `.` shows it. `d` moves a
-  node to the trash and `D` removes it for
+  tree shows, so a hidden folder stays unread until `.` shows it. Below the
+  folder it starts from it never enters a folder link, so a link back to a
+  parent cannot make it loop; `O` on a folder link itself still opens it.
+  `d` moves a node to the trash and `D` removes it for
   good: the key that can be taken back is the lower-case one, and `u` (which
   undoes a trash and nothing else) and `U` (restore from the trash) follow
   `d`. On Linux the trash is `gio trash` or, without it, neo-tree's own
@@ -1166,25 +1345,34 @@ when "cleaned up".
     `envFile`) or a `node_modules`: `${workspaceFolder}` and that file come from
     the working directory, and `.vscode/launch.json` is part of the fingerprint.
     Outside any root and without those files, a session starts without a prompt.
-    A tracked `.env` is part of the fingerprint; an untracked one is not, so
-    changing it after Allow (your own edits, or an update outside git) does not
-    ask again. Attaching goes through it as well.
+    From a file buffer whose name is not an absolute path (`foo://…`) no session
+    starts. A tracked `.env` is part of the fingerprint; an untracked one is
+    not, so changing it after Allow (your own edits, or an update outside git)
+    does not ask again. Attaching goes through it as well.
   - kulala: every request kulala runs scripts for (`<leader>hh`, `<leader>ha`,
     `<leader>hr`, its own commands and its LSP code actions) goes through
     `kulala.ui`, whose `open`, `open_all` and `replay` are wrapped before setup:
     they run only after the directory of the current `.http` file (the working
     directory for the scratchpad) is allowed under its own key, `kulala:<dir>`.
-    That answer's fingerprint covers every `.http` and `.rest` file in the
-    directory, symbolic links included, and its `http-client.env.json`, so a
-    changed file asks again. A script a request loads from another file is not
-    covered, nor are two actions that send a request without running a script:
+    A file buffer whose name is not an absolute path (`foo://a/../x.http`,
+    reached with `gf`) runs nothing, since kulala would resolve it to another
+    folder; `kulala://scratchpad` is the exception, unless the working
+    directory holds a `kulala:` entry. That answer's fingerprint covers every
+    `.http` and `.rest` file in the directory, symbolic links included, and
+    its `http-client.env.json`, so a changed file asks again; beyond
+    `trust.max_files` files or `trust.max_mb` MB, nothing runs. A script a
+    request loads from another file is not covered, nor are two actions that
+    send a request without running a script:
     the GraphQL schema download and the Run of the OpenAPI panel, which go to
     the URL the file names.
 
   The first time one of these tools needs a root, `trust.lua` asks: the
   prompt names the directory, says whether it is new or changed since it was
-  allowed, and offers Allow, Deny and Ignore (the default). The answer is kept
-  in `stdpath("state")/myconfig/trust.json` (directory 700, file 600):
+  allowed, and offers Allow, Deny and Ignore (the default); control
+  characters in its text, and in `:ProjectTrust`'s messages, are shown
+  escaped (a newline as `^@`). The answer
+  is kept in `stdpath("state")/myconfig/trust.json` (directory 700, file
+  600):
   - Allow holds while the root's fingerprint (below) stays the same; any
     change asks again.
   - Deny holds whatever changes, until it is removed.
@@ -1360,23 +1548,29 @@ when "cleaned up".
     archive unpacked into `tmp/`, or a `prettier.config.cjs` dropped next to a
     tracked `package.json`). Every directory from the file's up to the
     repository root is checked, and the deepest such directory becomes the root,
-    so a config dropped a few levels above the file counts too; each check is
-    cached by the directory's modification time, so a file added later is
-    noticed. A buffer whose name is not an absolute path (`oil://`,
-    `diffview://`, `term://`) keeps the repository root. Outside a repository
-    nothing is tracked, so the deepest directory between the file and its
-    `package.json` / `tsconfig.json` / `jsconfig.json` root that holds any of
-    the files above becomes the root: a config added to an allowed tree later is
-    asked about. eslint then needs both its root and that one. vtsls starts in
-    it as well. A directory under `node_modules` stays part of the root above
-    it, so following a definition into a dependency starts no new server and
-    asks nothing. A git command slower than `trust.git_timeout_ms` keeps project
-    code off without a prompt and says so once per session. A `.git` that
-    appears in a directory allowed without one, or a `.git` file or symbolic
-    link that is pointed at another repository, changes its fingerprint, so it
-    is asked about again, and a `.git` that git cannot read keeps project code
-    off with the notice above; a repository whose path holds a newline is
-    fingerprinted like any other.
+    so a config dropped a few levels above the file counts too. Paths are
+    compared as they are written, the roots found included: a `$NAME` in a
+    folder name is never expanded, so a folder named `$HOME` or `$NODE_PATH`
+    holding a config is a root of its own; each check is cached by the
+    directory's modification time, so a file added later is noticed. An unnamed
+    buffer and one that is not a file buffer (`oil://`, `diffview://`,
+    `term://`) are checked from Neovim's working directory the same way, since
+    prettier looks for its config there. A file buffer whose name is not an
+    absolute path (`foo://a/../x.js`, reached with `gf`) has no root at all:
+    prettier is not run for it, and Node would resolve such a name to any
+    folder. Outside a repository nothing is tracked, so the deepest directory
+    between the file and its `package.json` / `tsconfig.json` / `jsconfig.json`
+    root that holds any of the files above becomes the root: a config added to
+    an allowed tree later is asked about. eslint then needs both its root and
+    that one. vtsls starts in it as well. A directory under `node_modules` stays
+    part of the root above it, so following a definition into a dependency
+    starts no new server and asks nothing. A git command slower than
+    `trust.git_timeout_ms` keeps project code off without a prompt and says so
+    once per session. A `.git` that appears in a directory allowed without one,
+    or a `.git` file or symbolic link that is pointed at another repository,
+    changes its fingerprint, so it is asked about again, and a `.git` that git
+    cannot read keeps project code off with the notice above; a repository whose
+    path holds a newline is fingerprinted like any other.
   - gitsigns and diffview run git without lazygit's check, so a hostile
     `.git` directory (from an archive, not a clone) can still run a
     `filter.*` or `diff.*` command when a file opens.

@@ -249,6 +249,47 @@ return {
     end,
   },
   {
+    "RULE-039 a folder named after an environment variable is checked by its own name",
+    function(t)
+      local root = git_project(t, "p", { ["package.json"] = "{}" })
+      t.git(root, "add", ".")
+      t.setenv("TRUST_NM", "/usr/lib/node_modules")
+      t.setenv("TRUST_UP", "../..")
+      for _, name in ipairs({ "$HOME", "x$PATH", "$TRUST_NM", "$TRUST_UP/x" }) do
+        local dir = vim.fs.joinpath(root, name)
+        local file = t.write(vim.fs.joinpath(dir, "a.js"), "")
+        t.write(vim.fs.joinpath(dir, ".prettierrc.cjs"), "")
+        package.loaded["core.trust"] = nil
+        t.eq(require("core.trust").root(file), dir, name)
+      end
+    end,
+  },
+  {
+    "RULE-039 a buffer without a file name walks from the working directory",
+    function(t)
+      local root = git_project(t, "p", { ["package.json"] = "{}" })
+      t.git(root, "add", ".")
+      local dir = vim.fs.joinpath(root, "sub")
+      t.write(vim.fs.joinpath(dir, ".prettierrc.cjs"), "")
+      vim.fn.chdir(dir)
+      vim.cmd.enew()
+      package.loaded["core.trust"] = nil
+      t.eq(require("core.trust").root(0), dir)
+    end,
+  },
+  {
+    "RULE-039 a file buffer named like a URL has no root",
+    function(t)
+      local root = git_project(t, "p", { ["package.json"] = "{}" })
+      t.git(root, "add", ".")
+      vim.fn.chdir(root)
+      vim.cmd.enew()
+      vim.api.nvim_buf_set_name(0, "foo://a/../../../evil/x.js")
+      t.eq(vim.bo.buftype, "")
+      t.eq(require("core.trust").root(0), nil)
+    end,
+  },
+  {
     "RULE-039 markers under node_modules never make a root",
     function(t)
       local root = git_project(t, "p", {

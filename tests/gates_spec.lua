@@ -329,4 +329,297 @@ return {
       t.eq(vim.env.GIT_CONFIG_KEY_0, "user.name")
     end,
   },
+  {
+    "RULE-034 codebook gets no root and no fallback for a buffer named like a URL",
+    function(t)
+      local root = t.project("cb", { [".codebook/words.toml"] = "" })
+      vim.fn.chdir(root)
+      local codebook = require("settings.lsp.servers.codebook")
+      local function root_of(name)
+        vim.cmd.enew()
+        vim.api.nvim_buf_set_name(0, name)
+        local got = {}
+        codebook.config.root_dir(0, function(dir)
+          got[#got + 1] = dir or false
+        end)
+        return got
+      end
+      t.eq(root_of("foo://bar/x.md"), {})
+      t.eq(root_of(vim.fs.joinpath(root, "x.md")), { root })
+      t.eq(codebook.config.root_markers, {})
+    end,
+  },
+  {
+    "RULE-020 kulala refuses a .http buffer named like a URL",
+    function(t)
+      local root = t.project("http", { ["api.http"] = "GET http://localhost\n" })
+      vim.fn.chdir(root)
+      local asked = t.ui(1)
+      local ran = 0
+      package.loaded["kulala.ui"] = {
+        open = function()
+          ran = ran + 1
+        end,
+        open_all = function() end,
+        replay = function() end,
+      }
+      package.loaded.kulala = { setup = function() end }
+      require("settings.http.kulala").config(nil, {})
+      vim.cmd.enew()
+      vim.api.nvim_buf_set_name(0, "foo://a/../../evil/x.http")
+      require("kulala.ui").open()
+      t.eq({ ran, #asked }, { 0, 0 })
+      vim.api.nvim_buf_set_name(0, vim.fs.joinpath(root, "api.http"))
+      require("kulala.ui").open()
+      t.eq({ ran, #asked }, { 1, 1 })
+      vim.cmd.enew()
+      vim.api.nvim_buf_set_name(0, "kulala://scratchpad")
+      require("kulala.ui").open()
+      t.eq({ ran, #asked }, { 2, 1 })
+      vim.fn.mkdir(vim.fs.joinpath(root, "kulala:"), "p")
+      require("kulala.ui").open()
+      t.eq({ ran, #asked }, { 2, 1 })
+    end,
+  },
+  {
+    "RULE-020 files that hold secrets keep no undo history on disk",
+    function(t)
+      require("core.autocmds")
+      local dir = t.project("secrets")
+      vim.o.undofile = true
+      for _, name in ipairs({
+        ".env",
+        ".ENV",
+        "prod.env",
+        "http-client.private.env.json",
+        "id_rsa",
+        "id_dsa",
+        "credentials",
+        "secrets.yaml",
+      }) do
+        vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, name)))
+        t.eq(vim.bo.undofile, false, name)
+      end
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, "a.ts")))
+      t.eq(vim.bo.undofile, true)
+      vim.cmd("silent saveas " .. vim.fn.fnameescape(vim.fs.joinpath(dir, "sub/.env")))
+      t.eq(vim.bo.undofile, false, ":saveas .env")
+      vim.cmd("silent file " .. vim.fn.fnameescape(vim.fs.joinpath(dir, "b.ts")))
+      t.eq(vim.bo.undofile, false, ":file b.ts after .env")
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, "b2.ts")))
+      t.eq(vim.bo.undofile, true, "another buffer")
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, ".env")))
+      vim.cmd("silent write " .. vim.fn.fnameescape(vim.fs.joinpath(dir, "copy.txt")))
+      t.eq(vim.bo.undofile, false, ":write copy.txt from a .env buffer")
+      vim.cmd.enew()
+      vim.cmd("silent write " .. vim.fn.fnameescape(vim.fs.joinpath(dir, "x.env")))
+      t.eq(vim.bo.undofile, false, ":write x.env from an unnamed buffer")
+      t.stub(require("user.settings").editor, "no_undo_files", {})
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, "c.ts")))
+      t.eq(vim.bo.undofile, true, "an empty list")
+      vim.cmd("silent! %bwipeout!")
+      vim.o.undofile = false
+    end,
+  },
+  {
+    "RULE-020 a copy saved from a file that holds secrets writes no undo file",
+    function(t)
+      package.loaded["core.autocmds"] = nil
+      require("core.autocmds")
+      local undodir = vim.o.undodir
+      vim.o.undofile = true
+      vim.o.undodir = t.path("undo")
+      vim.fn.mkdir(vim.o.undodir, "p")
+      local dir = t.project("copy", { [".env"] = "OLD_UNDO_SECRET=1\n" })
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, ".env")))
+      vim.api.nvim_buf_set_lines(0, 0, -1, false, { "NEW_UNDO_SECRET=2" })
+      vim.cmd("silent saveas " .. vim.fn.fnameescape(vim.fs.joinpath(dir, "plain.txt")))
+      t.eq(vim.bo.undofile, false, ":saveas plain.txt")
+      vim.api.nvim_buf_set_lines(0, 0, -1, false, { "harmless" })
+      vim.cmd("silent write")
+      vim.cmd("silent file " .. vim.fn.fnameescape(vim.fs.joinpath(dir, "other.txt")))
+      vim.cmd("silent write")
+      vim.cmd("silent edit!")
+      vim.cmd("silent write")
+      t.eq(vim.fn.readdir(vim.o.undodir), {}, "undo files")
+      vim.cmd("silent! %bwipeout!")
+      vim.o.undodir = undodir
+      vim.o.undofile = false
+    end,
+  },
+  {
+    "RULE-020 a modeline in a file that holds secrets cannot turn the undo file on",
+    function(t)
+      package.loaded["core.autocmds"] = nil
+      require("core.autocmds")
+      local undodir, modeline = vim.o.undodir, vim.o.modeline
+      vim.o.undofile = true
+      vim.o.modeline = true
+      vim.o.undodir = t.path("undo")
+      vim.fn.mkdir(vim.o.undodir, "p")
+      local dir = t.project("modeline", {
+        [".env"] = "MODELINE_SECRET=1\n# vim: set undofile:\n",
+        ["plain.txt"] = "plain\n# vim: set noundofile:\n",
+      })
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, ".env")))
+      t.eq(vim.bo.undofile, false, "after loading")
+      vim.api.nvim_buf_set_lines(0, 0, 1, false, { "MODELINE_SECRET=2" })
+      vim.cmd("silent noautocmd write")
+      vim.cmd("silent edit!")
+      t.eq(vim.bo.undofile, false, "after :edit!")
+      vim.api.nvim_buf_set_lines(0, 0, 1, false, { "MODELINE_SECRET=3" })
+      vim.cmd("silent noautocmd write")
+      t.eq(vim.fn.readdir(vim.o.undodir), {}, "undo files")
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, "plain.txt")))
+      t.eq(vim.bo.undofile, false, "a modeline in a plain file still applies")
+      vim.cmd("silent! %bwipeout!")
+      vim.o.undodir, vim.o.modeline = undodir, modeline
+      vim.o.undofile = false
+    end,
+  },
+  {
+    "RULE-020 a link to a file that holds secrets counts as that file",
+    function(t)
+      local shada_option = vim.o.shada
+      package.loaded["core.autocmds"] = nil
+      require("core.autocmds")
+      vim.o.undofile = true
+      local dir = t.project("links", { [".env"] = "LINKED_SECRET=1\n" })
+      local function link(target, name)
+        local path = vim.fs.joinpath(dir, name)
+        assert(vim.uv.fs_symlink(target, path))
+        return vim.fn.fnameescape(path)
+      end
+      vim.cmd.edit(link(".env", "settings.conf"))
+      t.eq(vim.bo.undofile, false, "a link to .env")
+      vim.cmd.edit(link("chain.conf", "outer.conf"))
+      t.eq(vim.bo.undofile, true, "a dangling link to a plain name")
+      vim.cmd.edit(link("missing.pem", "new.conf"))
+      t.eq(vim.bo.undofile, false, "a dangling link to a secret name")
+      vim.cmd.edit(link("settings.conf", "chain.conf"))
+      t.eq(vim.bo.undofile, false, "a chain of links to .env")
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, "plain.ts")))
+      t.eq(vim.bo.undofile, true, "a plain file")
+      vim.cmd("silent! %bwipeout!")
+      package.loaded["core.autocmds"] = nil
+      require("core.autocmds")
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, "plain.ts")))
+      vim.cmd("read " .. link(".env", "read.conf"))
+      vim.cmd('normal! G"lyy')
+      vim.api.nvim_exec_autocmds("VimLeavePre", {})
+      local shada = t.path("main.shada")
+      vim.cmd("wshada! " .. vim.fn.fnameescape(shada))
+      t.ok(not vim.fn.readblob(shada):find("LINKED_SECRET", 1, true), "read through a link")
+      vim.cmd("silent! %bwipeout!")
+      vim.o.shada = shada_option
+      vim.o.undofile = false
+    end,
+  },
+  {
+    "RULE-025 the terminal title shows a folder name escaped",
+    function(t)
+      local dir = t.project("p\a\27]52;c;eA==\aq")
+      vim.fn.chdir(dir)
+      local title = vim.api.nvim_eval_statusline(require("user.settings").ui.title, {}).str
+      t.ok(not title:find("[%z\1-\31]"), vim.inspect(title))
+      t.ok(title:find("p^G^[]52;c;eA==^Gq", 1, true), vim.inspect(title))
+    end,
+  },
+  {
+    "RULE-020 a session that opened a file holding secrets writes no registers or histories",
+    function(t)
+      local shada_option = vim.o.shada
+      package.loaded["core.autocmds"] = nil
+      require("core.autocmds")
+      local dir = t.project("shada")
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, ".env")))
+      vim.api.nvim_buf_set_lines(0, 0, -1, false, { "TOKEN=YANKED", "OLD_SECRET" })
+      vim.cmd('normal! yy"ayy')
+      vim.api.nvim_feedkeys("/OLD_SECRET\r", "xt", false)
+      vim.api.nvim_feedkeys(":exe '%s/OLD_SECRET/NEW_SECRET/e'\r", "xt", false)
+      vim.api.nvim_feedkeys("qqiMACRO_SECRET\27q", "xt", false)
+      vim.api.nvim_feedkeys(':let @x = "LET_SECRET"\r', "xt", false)
+      vim.api.nvim_feedkeys(":call input('> ')\rINPUT_SECRET\r", "xt", false)
+      vim.api.nvim_feedkeys('i\18="EXPR_SECRET"\r\27', "xt", false)
+      vim.g.GLOBAL_SECRET = "GLOBAL_VALUE"
+      vim.api.nvim_exec_autocmds("VimLeavePre", {})
+      local shada = t.path("main.shada")
+      vim.cmd("wshada! " .. vim.fn.fnameescape(shada))
+      local written = vim.fn.readblob(shada)
+      for _, secret in ipairs({
+        "TOKEN=YANKED",
+        "OLD_SECRET",
+        "NEW_SECRET",
+        "MACRO_SECRET",
+        "LET_SECRET",
+        "INPUT_SECRET",
+        "EXPR_SECRET",
+        "GLOBAL_VALUE",
+      }) do
+        t.ok(not written:find(secret, 1, true), secret)
+      end
+      vim.cmd("silent! %bwipeout!")
+      vim.g.GLOBAL_SECRET = nil
+      vim.o.shada = shada_option
+    end,
+  },
+  {
+    "RULE-020 reading a file that holds secrets into another buffer counts too",
+    function(t)
+      local shada_option = vim.o.shada
+      package.loaded["core.autocmds"] = nil
+      require("core.autocmds")
+      local dir = t.project("shada3", { [".env"] = "READ_SECRET=1\n" })
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, "plain.ts")))
+      vim.cmd("read " .. vim.fn.fnameescape(vim.fs.joinpath(dir, ".env")))
+      vim.cmd('normal! G"ryy')
+      vim.api.nvim_exec_autocmds("VimLeavePre", {})
+      local shada = t.path("main.shada")
+      vim.cmd("wshada! " .. vim.fn.fnameescape(shada))
+      t.ok(not vim.fn.readblob(shada):find("READ_SECRET", 1, true), "read text kept")
+      vim.cmd("silent! %bwipeout!")
+      vim.o.shada = shada_option
+    end,
+  },
+  {
+    "RULE-020 a session without such a file keeps its registers and histories",
+    function(t)
+      local shada_option = vim.o.shada
+      package.loaded["core.autocmds"] = nil
+      require("core.autocmds")
+      local dir = t.project("shada2")
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, "plain.ts")))
+      vim.api.nvim_buf_set_lines(0, 0, -1, false, { "KEEP_PLAIN" })
+      vim.cmd('normal! "byy')
+      vim.api.nvim_feedkeys("/KEEP_PLAIN\r", "xt", false)
+      vim.api.nvim_exec_autocmds("VimLeavePre", {})
+      local shada = t.path("main.shada")
+      vim.cmd("wshada! " .. vim.fn.fnameescape(shada))
+      local written = vim.fn.readblob(shada)
+      t.eq(vim.o.shada, shada_option)
+      t.ok(select(2, written:gsub("KEEP_PLAIN", "")) >= 2, "register and search kept")
+      vim.cmd("silent! %bwipeout!")
+    end,
+  },
+  {
+    "RULE-020 a saved session holds no terminal buffer",
+    function(t)
+      require("core.options")
+      vim.cmd.terminal("true")
+      local session = t.path("session.vim")
+      vim.cmd("mksession! " .. vim.fn.fnameescape(session))
+      t.ok(not vim.fn.readblob(session):find("term://", 1, true), "term:// in the session")
+      vim.cmd("silent! %bwipeout!")
+    end,
+  },
+  {
+    "RULE-025 :CoverageRun shows a folder name escaped",
+    function(t)
+      local dir = t.project("cov\nfake")
+      vim.fn.chdir(dir)
+      require("settings.test.coverage").init()
+      vim.cmd("CoverageRun")
+      t.ok(t.noted("no package%.json in .*cov%^@fake"), vim.inspect(t.notes()))
+    end,
+  },
 }

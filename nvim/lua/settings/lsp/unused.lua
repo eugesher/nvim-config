@@ -49,7 +49,8 @@ local function ignored_file(path, patterns)
 end
 
 local function ignored_path(path)
-  return path ~= "" and matched(vim.fs.normalize(path), user.lsp.unused_skip.paths)
+  return path ~= ""
+    and matched(vim.fs.normalize(path, { expand_env = false }), user.lsp.unused_skip.paths)
 end
 
 local function tracked(path, symbol, parent_kind, script)

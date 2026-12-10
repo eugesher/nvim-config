@@ -183,27 +183,29 @@ local function open_or_set_root(source)
   end
 end
 
-local function load_visible_subtree(state, node)
-  if node.type ~= "directory" then
+local function load_visible_subtree(state, node, top)
+  if node.type ~= "directory" or (node.is_link and node:get_id() ~= top) then
     return
   end
   if not node.loaded then
     require("neo-tree.sources.filesystem.lib.fs_scan").get_dir_items_async(state, node:get_id())
   end
   for _, child in ipairs(state.tree:get_nodes(node:get_id())) do
-    load_visible_subtree(state, child)
+    load_visible_subtree(state, child, top)
   end
 end
 
-local VISIBLE_SUBTREE = {
-  prefetch = load_visible_subtree,
-  should_prefetch = function(node)
-    return not node.loaded
-  end,
-}
-
 local function expand_visible_subnodes(state)
-  require("neo-tree.sources.common.commands").expand_all_subnodes(state, nil, VISIBLE_SUBTREE)
+  local node = state.tree:get_node()
+  local top = node and node:get_id()
+  require("neo-tree.sources.common.commands").expand_all_subnodes(state, node, {
+    prefetch = function(_, current)
+      load_visible_subtree(state, current, top)
+    end,
+    should_prefetch = function(current)
+      return not current.loaded
+    end,
+  })
 end
 
 local function count_component(module, glyph)

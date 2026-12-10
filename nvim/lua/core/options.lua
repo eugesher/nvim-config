@@ -63,7 +63,6 @@ opt.sessionoptions = {
   "tabpages",
   "winsize",
   "winpos",
-  "terminal",
   "localoptions",
 }
 

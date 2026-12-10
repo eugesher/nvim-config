@@ -14,7 +14,12 @@ stylua --check nvim/                                  # or: npx --yes @johnnymor
 nvim --headless -l scripts/audit-keymaps.lua          # keymap audit, must exit 0
 nvim --headless -l scripts/dump-keymaps.lua --write   # regenerate the key tables in KEYMAP.md
 nvim --headless -c 'lua print(vim.inspect(require("lazy").stats()))' -c qa
+tests/run.sh                                          # characterization suite in a sandbox
 ```
+
+`tests/run.sh` points every XDG directory into a temporary sandbox; snap Neovim
+ignores `HOME`, so `tests/run.lua` replaces `vim.uv.os_homedir` and drops the
+relative `package.path` and `package.cpath` entries, as `init.lua` does.
 
 Inside Neovim: `:Lazy` (`:Lazy sync` updates plugins), `:Mason`,
 `:checkhealth myconfig`, `:messages`.
@@ -39,7 +44,7 @@ Inside Neovim: `:Lazy` (`:Lazy sync` updates plugins), `:Mason`,
 
 | Path | Holds |
 | --- | --- |
-| `lua/core/` | Neovim itself without plugins: options, keymaps, autocmds, diagnostics, the annotations drawn above a line, filetypes, the lazy.nvim bootstrap, the lazygit float (`lazygit.lua`), the project trust check (`trust.lua`), the git environment (`env.lua`, loaded first) |
+| `lua/core/` | Neovim itself without plugins: options, keymaps, autocmds, diagnostics, the annotations drawn above a line, filetypes, the lazy.nvim bootstrap, the lazygit float (`lazygit.lua`), the project trust check (`trust.lua`), the printable-text check (`text.lua`), the git environment (`env.lua`, loaded first) |
 | `lua/plugins/*.lua` | **Thin** lazy.nvim specs: repository, `dependencies`, `build`, `version` / `branch` / `commit`. Never `opts` or `keys` |
 | `lua/settings/<group>/<name>.lua` | **Everything** a plugin is configured with, one file per plugin; `<group>` is the `lua/plugins/<group>.lua` file that declares it. Only `init.lua` (the spec glue) and `icons.lua` (glyphs) sit at the top of `lua/settings/` |
 | `lua/settings/lsp/` | `lspconfig.lua` (server list, `<leader>l` keys), `mason.lua`, `capabilities.lua`, `keymaps.lua` (the only LspAttach), `unused.lua` (reference counts behind the unused markers), `spelling.lua` (codebook's path check and project scan), `project.lua` (the project scan both share), `servers/<name>.lua` |
@@ -206,8 +211,18 @@ These look like mistakes or omissions and are not. Change them only on request.
     `tsconfig*.json` and `node_modules` file; code a config imports is not in
     it). `:ProjectTrust` lists, forgets and denies roots. lazygit starts only
     after the same prompt (`lazygit:<main worktree>`) has allowed the
-    repository's lazygit configs, the origin files of command-running git
-    settings and its executable hooks; `git.autoFetch` is off.
+    repository's lazygit configs, the origin files of command-running or
+    network git settings and its executable hooks, those of its populated
+    submodules and other worktrees included, the lazygit configs a
+    submodule entered inside lazygit loads, and every entry under the
+    `modules/` of each git directory it reads outside populated submodules
+    (its checks run git with
+    `core.fsmonitor=false` and without `GIT_CONFIG`, and stop after ten
+    seconds); an approval reads at most
+    `trust.max_files` files and `trust.max_mb` MB; `git.autoFetch` is off.
+    Buffers matching `editor.no_undo_files` (`.env`, keys, private env files)
+    keep no undo file, and a session that opened one writes no registers or
+    histories to ShaDa; `'sessionoptions'` leaves out `terminal`.
   - `core/env.lua` sets `core.fsmonitor=false` for every git Neovim starts,
     so a repository's `core.fsmonitor` never runs, and auto-session's
     `git_use_branch_name` is a function around `vim.system`, so a directory
@@ -278,7 +293,8 @@ Further decisions, explained in README.md ("Implementation notes"):
   `close_node`: it collapses the subtree it closes. `O` expands the subtree; in
   the filesystem source it is a function that scans only the folders the tree
   shows, since neo-tree's `expand_all_subnodes` reads hidden `node_modules` and
-  `.git` from disk too. `d` trashes a node and `D`
+  `.git` from disk too; `O` never enters a folder link below the node it
+  starts from. `d` trashes a node and `D`
   deletes it, so the reversible key is the lower-case one; neo-tree's own `T`
   is gone and the directory search moved from `D` to `F`. `<cr>` (a function:
   open a file, set the root on a folder) and `.` (toggle_hidden) sit in the

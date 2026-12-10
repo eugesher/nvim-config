@@ -49,7 +49,7 @@ local function git_branch(path)
     return nil
   end
   local result = job:wait(2000)
-  if result.code ~= 0 then
+  if not result or result.code ~= 0 then
     return nil
   end
   return vim.trim(result.stdout)

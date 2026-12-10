@@ -4,13 +4,39 @@ return {
     scrolloff = 8,
     relative_number = false,
     readonly_dirs = { "node_modules" },
+    no_undo_files = {
+      ".env",
+      ".env.*",
+      "*.env",
+      ".envrc",
+      "*.private.env.json",
+      "*.pem",
+      "*.key",
+      "*.p12",
+      "*.pfx",
+      "*.p8",
+      "*.kdbx",
+      "id_rsa",
+      "id_dsa",
+      "id_ecdsa",
+      "id_ed25519",
+      ".netrc",
+      ".npmrc",
+      ".pgpass",
+      ".my.cnf",
+      ".git-credentials",
+      ".pypirc",
+      "credentials",
+      "kubeconfig",
+      "secrets.*",
+    },
   },
 
   ui = {
     border = "rounded",
     panel_height = 12,
     nerd_font = true,
-    title = "Neovim: %{fnamemodify(getcwd(), ':t')}",
+    title = "Neovim: %{strtrans(fnamemodify(getcwd(), ':t'))}",
   },
 
   colorscheme = {
@@ -64,6 +90,8 @@ return {
 
   trust = {
     git_timeout_ms = 2000,
+    max_files = 1000,
+    max_mb = 256,
   },
 
   mason = {
