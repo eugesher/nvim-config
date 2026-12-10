@@ -1019,7 +1019,17 @@ when "cleaned up".
     a folder reached twice is read once, and beyond `trust.max_files` files,
     or entries, deeper than eight levels, beyond 256 repositories or after
     ten seconds of reading, the index included, lazygit does not start, as
-    when a submodule's folder cannot be resolved.
+    when a submodule's folder cannot be resolved;
+  - all of the above for every other worktree of the repository and of each
+    submodule, which lazygit's Worktrees tab can switch to (`git worktree
+    list`), told apart by git directory and checked as the work tree git
+    finds there; bare entries, folders that are gone and folders git cannot
+    enter (a stale link after a move: `git worktree repair` brings them back)
+    are skipped, while a path that cannot be resolved, through `/proc` say,
+    or a worktree git describes from another work tree (a shared
+    `core.worktree` with `extensions.worktreeConfig`) keeps lazygit from
+    starting; each worktree takes its share of the ten seconds and of the
+    256 repositories.
 
   The git these checks run ignores `core.fsmonitor` and an exported
   `GIT_CONFIG`, which would hide the repository's own settings from the list.

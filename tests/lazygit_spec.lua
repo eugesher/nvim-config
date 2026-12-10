@@ -302,6 +302,292 @@ return {
     end,
   },
   {
+    "RULE-041 every other worktree of the repository is checked too",
+    function(t)
+      local root = repo(t)
+      t.git(
+        root,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "c"
+      )
+      local wt = vim.fs.joinpath(vim.fs.dirname(root), "other")
+      t.git(root, "worktree", "add", "-q", wt)
+      local gone = vim.fs.joinpath(vim.fs.dirname(root), "gone")
+      t.git(root, "worktree", "add", "-q", gone)
+      vim.fn.delete(gone, "rf")
+      t.git(root, "config", "--local", "extensions.worktreeConfig", "true")
+      t.git(wt, "config", "--worktree", "filter.x.clean", "touch canary")
+      local sets = approval_set(t)
+      lazygit(t).open()
+      t.eq(relative(sets[1].files, root), { ".git/config", ".git/worktrees/other/config.worktree" })
+      close_floats()
+    end,
+  },
+  {
+    "RULE-041 another worktree's own modules are asked about",
+    function(t)
+      local root = repo(t)
+      t.git(
+        root,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "c"
+      )
+      t.git(root, "worktree", "add", "-q", vim.fs.joinpath(vim.fs.dirname(root), "other"))
+      t.write(
+        vim.fs.joinpath(root, ".git/worktrees/other/modules/a/HEAD"),
+        "ref: refs/heads/main\n"
+      )
+      local asked = t.ui(DENY)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq({ #started, #asked }, { 0, 1 })
+      t.ok(asked[1]:find("worktrees/other/modules/a", 1, true), asked[1])
+    end,
+  },
+  {
+    "RULE-041 a worktree path through /proc refuses, one git cannot enter is skipped",
+    function(t)
+      local root = repo(t)
+      t.git(
+        root,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "c"
+      )
+      local stale = vim.fs.joinpath(vim.fs.dirname(root), "stale")
+      t.git(root, "worktree", "add", "-q", stale)
+      vim.fn.delete(vim.fs.joinpath(stale, ".git"))
+      local asked = t.ui(ALLOW)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq({ #started, #asked }, { 1, 0 }, vim.inspect(t.notes()))
+      close_floats()
+      local ev = vim.fs.joinpath(vim.fs.dirname(root), "ev")
+      t.git(root, "worktree", "add", "-q", ev)
+      t.write(vim.fs.joinpath(root, ".git/worktrees/ev/gitdir"), "/proc/self/cwd/../ev/.git\n")
+      lg.open()
+      t.eq({ #started, #asked }, { 1, 0 })
+      t.ok(t.noted("cannot be resolved"), vim.inspect(t.notes()))
+    end,
+  },
+  {
+    "RULE-041 a prunable worktree inside another repository is checked as that one",
+    function(t)
+      local root = repo(t)
+      t.git(
+        root,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "c"
+      )
+      local w = vim.fs.joinpath(vim.fs.dirname(root), "pw")
+      t.git(root, "worktree", "add", "-q", w)
+      vim.fn.delete(w, "rf")
+      local evil = repo(t, "evil")
+      t.git(evil, "config", "--local", "filter.x.clean", "touch canary")
+      local inner = vim.fs.joinpath(evil, "inner")
+      vim.fn.mkdir(inner, "p")
+      t.write(vim.fs.joinpath(root, ".git/worktrees/pw/gitdir"), inner .. "/.git\n")
+      vim.fn.chdir(root)
+      local sets = approval_set(t)
+      lazygit(t).open()
+      t.ok(
+        sets[1]
+          and vim.list_contains(
+            sets[1].files,
+            vim.uv.fs_realpath(vim.fs.joinpath(evil, ".git/config"))
+          ),
+        vim.inspect(sets[1] and sets[1].files)
+      )
+      close_floats()
+    end,
+  },
+  {
+    "RULE-041 a worktree git sends to another work tree refuses",
+    function(t)
+      local root = repo(t, "redir")
+      t.git(
+        root,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "c"
+      )
+      local w = vim.fs.joinpath(vim.fs.dirname(root), "redirw")
+      t.git(root, "worktree", "add", "-q", w)
+      t.git(root, "config", "--local", "core.worktree", vim.uv.fs_realpath(root))
+      t.git(root, "config", "--local", "extensions.worktreeConfig", "true")
+      t.write(
+        vim.fs.joinpath(root, ".git/worktrees/redirw/config.worktree"),
+        '[filter "x"]\n\tclean = touch canary\n'
+      )
+      t.write(
+        vim.fs.joinpath(root, ".git/worktrees/redirw/modules/m/HEAD"),
+        "ref: refs/heads/main\n"
+      )
+      local asked = t.ui(ALLOW)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq({ #started, #asked }, { 0, 0 })
+      t.ok(t.noted("is not one work tree"), vim.inspect(t.notes()))
+    end,
+  },
+  {
+    "RULE-041 a submodule worktree with worktree config refuses",
+    function(t)
+      local root = with_submodule(t, false, "subwtc")
+      local sub = vim.fs.joinpath(root, "a")
+      local wt = vim.fs.joinpath(vim.fs.dirname(root), "subwtcw")
+      t.git(sub, "worktree", "add", "-q", "--detach", wt)
+      t.git(sub, "config", "--local", "extensions.worktreeConfig", "true")
+      t.write(
+        vim.fs.joinpath(root, ".git/modules/a/worktrees/subwtcw/config.worktree"),
+        '[filter "x"]\n\tclean = touch canary\n'
+      )
+      local asked = t.ui(DENY)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq(#started, 0, vim.inspect(t.notes()))
+      t.ok(t.noted("is not one work tree"), vim.inspect(t.notes()))
+      t.eq(#asked, 0)
+    end,
+  },
+  {
+    "RULE-041 a moved repository with stale worktree links still starts",
+    function(t)
+      local root = repo(t, "mv")
+      t.git(
+        root,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "c"
+      )
+      t.git(root, "worktree", "add", "-q", vim.fs.joinpath(vim.fs.dirname(root), "mvw"))
+      local moved = vim.fs.joinpath(vim.fs.dirname(root), "mvmoved")
+      assert(vim.uv.fs_rename(root, moved))
+      vim.fn.chdir(moved)
+      local asked = t.ui(DENY)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq({ #started, #asked }, { 1, 0 }, vim.inspect(t.notes()))
+      close_floats()
+    end,
+  },
+  {
+    "RULE-041 a linked worktree's populated submodule raises no work tree warning",
+    function(t)
+      local root = with_submodule(t, false, "wtsub")
+      local w = vim.fs.joinpath(vim.fs.dirname(root), "wtsubw")
+      t.git(root, "worktree", "add", "-q", w)
+      t.git(w, "-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init")
+      t.write(vim.fs.joinpath(root, ".git/modules/a/hooks/post-checkout"), "#!/bin/sh\n", "755")
+      local asked = t.ui(ALLOW)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq({ #started, #asked }, { 1, 1 })
+      t.ok(not asked[1]:find("replaces them unasked", 1, true), asked[1])
+      t.ok(not t.noted("replaces them unasked"), vim.inspect(t.notes()))
+      close_floats()
+    end,
+  },
+  {
+    "RULE-041 a populated submodule's own worktrees are checked",
+    function(t)
+      local root = with_submodule(t, false, "subwt")
+      local sub = vim.fs.joinpath(root, "a")
+      t.git(
+        sub,
+        "worktree",
+        "add",
+        "-q",
+        "--detach",
+        vim.fs.joinpath(vim.fs.dirname(root), "subother")
+      )
+      t.write(
+        vim.fs.joinpath(root, ".git/modules/a/worktrees/subother/modules/x/HEAD"),
+        "ref: refs/heads/main\n"
+      )
+      local asked = t.ui(DENY)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq({ #started, #asked }, { 0, 1 }, vim.inspect(t.notes()))
+      t.ok(asked[1]:find("worktrees/subother/modules/x", 1, true), asked[1])
+    end,
+  },
+  {
+    "RULE-041 many linked worktrees start unasked and inside the budget",
+    function(t)
+      local root = repo(t, "many")
+      t.git(
+        root,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "c"
+      )
+      for i = 1, 50 do
+        t.git(
+          root,
+          "worktree",
+          "add",
+          "-q",
+          "--detach",
+          vim.fs.joinpath(vim.fs.dirname(root), "many" .. i)
+        )
+      end
+      local asked = t.ui(DENY)
+      local lg, started = lazygit(t)
+      local start = vim.uv.hrtime()
+      lg.open()
+      local ms = (vim.uv.hrtime() - start) / 1e6
+      t.eq({ #started, #asked }, { 1, 0 }, vim.inspect(t.notes()))
+      t.ok(ms < 6000, ms)
+      close_floats()
+    end,
+  },
+  {
     "RULE-041 the set holds lazygit configs, executable hooks and risky origins",
     function(t)
       local root = repo(t)

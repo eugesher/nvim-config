@@ -438,6 +438,7 @@ local function scan(dir, files, moving, depth, state)
     return "git could not describe " .. dir
   end
   state.seen[top] = true
+  state.gitdirs[real_path(git_dir) or git_dir] = true
   if depth > 0 and real_path(git_dir) and real_path(git_dir) == real_path(common) then
     state.commons[real_path(git_dir)] = true
   end
@@ -570,7 +571,67 @@ local function scan(dir, files, moving, depth, state)
   if refused then
     return refused
   end
-  return over_budget(state) or nil
+  local listed = real_path(common) or common
+  if state.worktree_lists[listed] then
+    return over_budget(state) or nil
+  end
+  state.worktree_lists[listed] = true
+  local worktrees = git({ "worktree", "list", "--porcelain", "-z" })
+  if not worktrees then
+    return over_budget(state) or "git could not describe " .. dir
+  end
+  local others = {}
+  for _, field in ipairs(vim.split(worktrees, "\0", { plain = true })) do
+    local path = field:match("^worktree (.+)$")
+    if path then
+      others[#others + 1] = { path = path }
+    elseif #others > 0 and field == "bare" then
+      others[#others].skip = true
+    end
+  end
+  local function probe(path, args)
+    local left = state.deadline - vim.uv.hrtime() / 1e6
+    local out, code = git_output(
+      vim.list_extend({ "-C", path, "rev-parse" }, args),
+      { clear = REPOSITORY_ENV, timeout = math.max(1, math.min(2000, math.ceil(left))) }
+    )
+    out = out and out:gsub("\n$", "")
+    if out and (out:find("\n", 1, true) or not out:find("^/")) then
+      out = nil
+    end
+    return out, code
+  end
+  local function walk_worktrees()
+    for _, other in ipairs(others) do
+      if not other.skip and vim.uv.fs_lstat(other.path) then
+        local real = other.path:find("^/") and real_path(other.path)
+        if not real then
+          return "the worktree " .. other.path .. " cannot be resolved"
+        end
+        local own, code
+        if not state.seen[real] then
+          own, code = probe(other.path, { "--absolute-git-dir" })
+        end
+        local real_own = own and real_path(own)
+        if not state.seen[real] and code ~= 128 and not state.gitdirs[real_own or ""] then
+          local tree = real_own and probe(other.path, { "--show-toplevel" })
+          local seen = tree and probe(tree, { "--absolute-git-dir" })
+          if not (seen and real_path(tree) and real_path(seen) == real_own) then
+            return over_budget(state)
+              or ("the worktree %s is not one work tree git can describe"):format(other.path)
+          end
+          local refused = scan(tree, files, moving, depth + 1, state)
+          if refused then
+            return refused
+          end
+        end
+      end
+    end
+  end
+  state.roots = roots
+  refused = walk_worktrees()
+  state.roots = outer
+  return refused or over_budget(state) or nil
 end
 
 local function repo_files()
@@ -595,6 +656,8 @@ local function repo_files()
     roots = {},
     listed = {},
     commons = {},
+    gitdirs = {},
+    worktree_lists = {},
     entries = 0,
     visited = 0,
     manifest = {},
