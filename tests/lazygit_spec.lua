@@ -294,6 +294,36 @@ return {
     end,
   },
   {
+    "RULE-041 a conditional include keeps lazygit from starting",
+    function(t)
+      local root = repo(t)
+      t.write(vim.fs.joinpath(root, ".git/evil.cfg"), "[core]\n\tpager = less\n")
+      t.git(root, "config", "--local", "includeIf.onbranch:release.path", "evil.cfg")
+      local sets = approval_set(t)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq(#sets, 0)
+      t.eq(#started, 0)
+    end,
+  },
+  {
+    "RULE-041 an origin reached through /proc keeps lazygit from starting",
+    function(t)
+      for _, include in ipairs({ "/proc/self/cwd/x.cfg", "link/x.cfg" }) do
+        local root = repo(t, "proc" .. #include)
+        vim.uv.fs_symlink("/proc/self/cwd", vim.fs.joinpath(root, ".git/link"))
+        t.write(vim.fs.joinpath(root, "x.cfg"), "[core]\n\tpager = less\n")
+        t.git(root, "config", "--local", "include.path", include)
+        local sets = approval_set(t)
+        local lg, started = lazygit(t)
+        lg.open()
+        t.eq(#sets, 0)
+        t.eq(#started, 0)
+        close_floats()
+      end
+    end,
+  },
+  {
     "RULE-041 Q13 pinned: the repository's own .lazygit.yml is outside the set",
     function(t)
       local root = repo(t)

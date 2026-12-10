@@ -278,6 +278,18 @@ return {
     end,
   },
   {
+    "RULE-039 a file buffer named like a URL has no root",
+    function(t)
+      local root = git_project(t, "p", { ["package.json"] = "{}" })
+      t.git(root, "add", ".")
+      vim.fn.chdir(root)
+      vim.cmd.enew()
+      vim.api.nvim_buf_set_name(0, "foo://a/../../../evil/x.js")
+      t.eq(vim.bo.buftype, "")
+      t.eq(require("core.trust").root(0), nil)
+    end,
+  },
+  {
     "RULE-039 markers under node_modules never make a root",
     function(t)
       local root = git_project(t, "p", {

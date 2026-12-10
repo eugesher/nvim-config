@@ -329,4 +329,24 @@ return {
       t.eq(vim.env.GIT_CONFIG_KEY_0, "user.name")
     end,
   },
+  {
+    "RULE-034 codebook gets no root and no fallback for a buffer named like a URL",
+    function(t)
+      local root = t.project("cb", { [".codebook/words.toml"] = "" })
+      vim.fn.chdir(root)
+      local codebook = require("settings.lsp.servers.codebook")
+      local function root_of(name)
+        vim.cmd.enew()
+        vim.api.nvim_buf_set_name(0, name)
+        local got = {}
+        codebook.config.root_dir(0, function(dir)
+          got[#got + 1] = dir or false
+        end)
+        return got
+      end
+      t.eq(root_of("foo://bar/x.md"), {})
+      t.eq(root_of(vim.fs.joinpath(root, "x.md")), { root })
+      t.eq(codebook.config.root_markers, {})
+    end,
+  },
 }

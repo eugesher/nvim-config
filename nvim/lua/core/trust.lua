@@ -370,8 +370,8 @@ local function start_of(source)
     return path, path and vim.fn.isdirectory(path) == 1
   end
   local name = vim.api.nvim_buf_get_name(source)
-  if name:find("^/") and vim.bo[source].buftype == "" then
-    return name, false
+  if vim.bo[source].buftype == "" and name ~= "" then
+    return name:find("^/") and name or nil, false
   end
   return cwd, true
 end

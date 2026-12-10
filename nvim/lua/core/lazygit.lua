@@ -115,6 +115,41 @@ local function runs_commands(key)
   return RISKY_SECTIONS[section] == true
 end
 
+local function real_path(path)
+  local done, rest, i, links = "/", vim.split(path, "/", { trimempty = true }), 1, 0
+  while i <= #rest do
+    local part = rest[i]
+    i = i + 1
+    if part == ".." then
+      done = vim.fs.dirname(done)
+    elseif part ~= "." then
+      local next = vim.fs.joinpath(done, part)
+      if next == "/proc" or next:find("^/proc/") then
+        return nil
+      end
+      local stat = vim.uv.fs_lstat(next)
+      if not stat then
+        return nil
+      end
+      if stat.type == "link" then
+        local target = vim.uv.fs_readlink(next)
+        links = links + 1
+        if not target or links > 40 then
+          return nil
+        end
+        rest = vim.list_extend(vim.split(target, "/", { trimempty = true }), rest, i)
+        i = 1
+        if target:find("^/") then
+          done = "/"
+        end
+      else
+        done = next
+      end
+    end
+  end
+  return done
+end
+
 local function repo_files()
   local common, code = git_output({ "rev-parse", "--path-format=absolute", "--git-common-dir" })
   if code == 128 then
@@ -161,16 +196,17 @@ local function repo_files()
       if not path then
         return nil
       end
-      path = path:find("^/") and path or vim.fs.joinpath(top, path)
-      if not vim.uv.fs_lstat(path) then
-        return nil
+      local key = entry:match("^[^\n]*"):lower()
+      if key:find("^includeif%.") then
+        return nil, ("%s has a conditional include (%s)"):format(path, key)
       end
-      local real = vim.uv.fs_realpath(path)
+      path = path:find("^/") and path or vim.fs.joinpath(top, path)
+      local real = real_path(path)
       if not real then
         return nil
       end
       origins[real] = true
-      risky = risky or runs_commands(entry:match("^[^\n]*"))
+      risky = risky or runs_commands(key)
     end
   end
   if risky then
@@ -217,11 +253,14 @@ function M.open(args)
   end
   local files, main = repo_files()
   if not files then
-    vim.notify("Lazygit not started: git could not describe the repository", vim.log.levels.WARN)
+    vim.notify(
+      "Lazygit not started: " .. (main or "git could not describe the repository"),
+      vim.log.levels.WARN
+    )
     return
   end
   for _, file in ipairs(files) do
-    local real = vim.uv.fs_realpath(file)
+    local real = real_path(file)
     local stat = real and vim.uv.fs_stat(real)
     if not stat or stat.type ~= "file" or stat.size > 64 * 1024 * 1024 then
       vim.notify(

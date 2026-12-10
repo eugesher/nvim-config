@@ -192,9 +192,12 @@ M.config = {
     "http",
     "gitcommit",
   },
-  root_markers = ROOT_MARKERS,
+  root_markers = {},
   root_dir = function(bufnr, on_dir)
     local name = vim.api.nvim_buf_get_name(bufnr)
+    if vim.bo[bufnr].buftype == "" and name ~= "" and not name:find("^/") then
+      return
+    end
     local start = name:find("^/") and vim.bo[bufnr].buftype == "" and name or vim.uv.cwd()
     on_dir(start and trust.find_root(start, ROOT_MARKERS) or nil)
   end,
