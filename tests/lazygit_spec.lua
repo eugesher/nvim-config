@@ -261,7 +261,6 @@ return {
         { "user.name", "x" },
         { "core.autocrlf", "input" },
         { "alias.co", "!rm -rf /" },
-        { "url.https://x/.insteadOf", "gh:" },
         { "browser.x.cmd", "x" },
         { "remote.origin.url", "https://example.invalid/x.git" },
       }
@@ -279,6 +278,27 @@ return {
         package.loaded["core.lazygit"] = nil
       end
       t.eq(added, {})
+    end,
+  },
+  {
+    "RULE-041 network settings that redirect or write files put .git/config in the set",
+    function(t)
+      local keys = {
+        { "http.cookieFile", "~/.bashrc" },
+        { "http.https://example.invalid/.proxy", "http://127.0.0.1:1" },
+        { "http.sslVerify", "false" },
+        { "remote.origin.proxy", "http://127.0.0.1:1" },
+        { "url.https://example.invalid/.insteadOf", "https://github.com/" },
+      }
+      for i, pair in ipairs(keys) do
+        local root = repo(t, "net" .. i)
+        t.git(root, "config", "--local", pair[1], pair[2])
+        local sets = approval_set(t)
+        lazygit(t).open()
+        close_floats()
+        t.ok(sets[1] and vim.list_contains(relative(sets[1].files, root), ".git/config"), pair[1])
+        package.loaded["core.lazygit"] = nil
+      end
     end,
   },
   {

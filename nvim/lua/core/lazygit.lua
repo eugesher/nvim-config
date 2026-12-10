@@ -85,6 +85,7 @@ local RISKY_SECTIONS = {
   difftool = true,
   filter = true,
   gpg = true,
+  http = true,
   include = true,
   includeif = true,
   interactive = true,
@@ -95,6 +96,7 @@ local RISKY_SECTIONS = {
   sequence = true,
   trailer = true,
   uploadpack = true,
+  url = true,
 }
 
 local RISKY_CORE = {
@@ -109,7 +111,7 @@ local RISKY_CORE = {
   sshcommand = true,
 }
 
-local RISKY_REMOTE = { receivepack = true, uploadpack = true, vcs = true }
+local RISKY_REMOTE = { proxy = true, receivepack = true, uploadpack = true, vcs = true }
 
 local function runs_commands(key)
   local section, rest = key:match("^([^.]+)%.(.+)$")

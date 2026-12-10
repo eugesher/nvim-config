@@ -978,7 +978,9 @@ when "cleaned up".
   - when any repository-scope setting runs commands (`filter.*`, `diff.*`,
     `difftool.*`, `mergetool.*`, `gpg.*`, `include*`, `trailer.*`,
     `submodule.*.update`, `core.pager`, `core.sshCommand`,
-    `core.alternateRefsCommand`, `core.hooksPath`, `remote.*.vcs` and the like),
+    `core.alternateRefsCommand`, `core.hooksPath`, `remote.*.vcs` and the like)
+    or steers the network (`http.*`, whose `cookieFile` a fetch writes,
+    `url.*`, `remote.*.proxy`),
     every file those settings come from: git lists them with `config --includes
     --show-scope --show-origin -z`, run in the work tree's top directory because
     it prints the origins relative to it, so `.git/config`,

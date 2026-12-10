@@ -211,11 +211,11 @@ These look like mistakes or omissions and are not. Change them only on request.
     `tsconfig*.json` and `node_modules` file; code a config imports is not in
     it). `:ProjectTrust` lists, forgets and denies roots. lazygit starts only
     after the same prompt (`lazygit:<main worktree>`) has allowed the
-    repository's lazygit configs, the origin files of command-running git
-    settings and its executable hooks, those of its populated submodules
-    included, the lazygit configs a submodule entered inside lazygit loads,
-    and every entry under the `modules/` of each git directory it reads
-    outside populated submodules (its checks run git with
+    repository's lazygit configs, the origin files of command-running or
+    network git settings and its executable hooks, those of its populated
+    submodules included, the lazygit configs a submodule entered inside
+    lazygit loads, and every entry under the `modules/` of each git directory
+    it reads outside populated submodules (its checks run git with
     `core.fsmonitor=false` and without `GIT_CONFIG`, and stop after ten
     seconds); an approval reads at most
     `trust.max_files` files and `trust.max_mb` MB; `git.autoFetch` is off.
