@@ -261,6 +261,16 @@ return {
     end,
   },
   {
+    "RULE-068 :ProjectTrust shows control characters in names escaped",
+    function(t)
+      local a = t.project("a\nallow-b")
+      vim.api.nvim_cmd({ cmd = "ProjectTrust", args = { "deny", a } }, {})
+      t.ok(t.noted("Denied .*a%^@allow%-b"), vim.inspect(t.notes()))
+      vim.cmd("ProjectTrust list")
+      t.ok(t.noted("^deny  .*a%^@allow%-b$"), vim.inspect(t.notes()))
+    end,
+  },
+  {
     "RULE-068 :ProjectTrust forget drops a decision, deny writes one",
     function(t)
       local a = t.project("a", { ["package.json"] = "{}" })

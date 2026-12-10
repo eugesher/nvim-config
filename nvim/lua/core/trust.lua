@@ -110,6 +110,9 @@ local function output(cmd)
     return nil, nil
   end
   local result = job:wait(user.trust.git_timeout_ms)
+  if not result then
+    return nil, nil
+  end
   return result.code == 0 and result.stdout or nil, result.code
 end
 
@@ -442,7 +445,7 @@ function M.allowed(root)
       timeout_notified[dir] = true
       vim.notify(
         ("Project code stays off in %s: git failed or took longer than trust.git_timeout_ms"):format(
-          dir
+          vim.fn.strtrans(dir)
         ),
         vim.log.levels.WARN
       )
@@ -473,6 +476,24 @@ end
 function M.approve(key, files, subject, what)
   if #vim.api.nvim_list_uis() == 0 then
     return false
+  end
+  local bytes = 0
+  for _, path in ipairs(files) do
+    local real = vim.uv.fs_realpath(path)
+    local stat = real and vim.uv.fs_stat(real)
+    if stat and stat.type == "file" and stat.size <= max_size then
+      bytes = bytes + stat.size
+    end
+  end
+  local limits = user.trust
+  if #files > limits.max_files or bytes > limits.max_mb * 1024 * 1024 then
+    return false,
+      ("%d file(s) of %d MB are more than trust.max_files (%d) or trust.max_mb (%d) allow"):format(
+        #files,
+        math.ceil(bytes / 1024 / 1024),
+        limits.max_files,
+        limits.max_mb
+      )
   end
   local parts = {}
   for _, path in ipairs(files) do
@@ -517,7 +538,7 @@ local function list()
   local lines = {}
   for dir, entry in vim.spairs(read_store()) do
     if type(entry) == "table" and entry.decision then
-      lines[#lines + 1] = ("%-5s %s"):format(entry.decision, dir)
+      lines[#lines + 1] = ("%-5s %s"):format(entry.decision, vim.fn.strtrans(dir))
     end
   end
   vim.notify(#lines > 0 and table.concat(lines, "\n") or "No project trust decisions")
@@ -533,9 +554,11 @@ vim.api.nvim_create_user_command("ProjectTrust", function(args)
   if action == "list" then
     list()
   elseif action == "forget" then
-    vim.notify(forget(dir) and ("Forgot " .. dir) or ("No decision for " .. dir))
+    local shown = vim.fn.strtrans(dir)
+    vim.notify(forget(dir) and ("Forgot " .. shown) or ("No decision for " .. shown))
   elseif action == "deny" then
-    vim.notify(deny(dir) and ("Denied " .. dir) or ("No such directory: " .. dir))
+    local shown = vim.fn.strtrans(dir)
+    vim.notify(deny(dir) and ("Denied " .. shown) or ("No such directory: " .. shown))
   else
     vim.notify("ProjectTrust: list, forget [dir] or deny [dir]", vim.log.levels.WARN)
   end

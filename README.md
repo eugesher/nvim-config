@@ -170,6 +170,7 @@ plain data the rest of the config reads:
 | `editor.scrolloff`                                           | lines kept above and below the cursor                                                                                                                                                    |
 | `editor.relative_number`                                     | `true`: numbers relative to the cursor (the current line keeps its absolute number); `false`: absolute numbers                                                                           |
 | `editor.readonly_dirs`                                       | files inside a directory with one of these names, at any depth, open with `'readonly'` and `'nomodifiable'`: no edits, no saves; `{}` turns it off                                       |
+| `editor.no_undo_files`                                       | file name patterns, matched without case (`.env`, `*.pem`, `id_rsa`, …), whose buffers keep no undo file under `stdpath("state")/undo`; `{}` turns it off                                |
 | `ui.border`                                                  | border of every floating window (`'winborder'`): `none`, `single`, `double`, `rounded`, `solid`, `shadow`, `bold`                                                                        |
 | `ui.panel_height`                                            | height in lines of the bottom panels — Trouble, debugger, test output — which share one split                                                                                            |
 | `ui.nerd_font`                                               | the terminal uses a Nerd Font v3; Neovim cannot see the font, so `:checkhealth myconfig` trusts this flag — set `false` without one                                                      |
@@ -192,6 +193,7 @@ plain data the rest of the config reads:
 | `http.default_env`                                           | kulala environment on startup, a key of `http/http-client.env.json` (`<leader>he` switches)                                                                                              |
 | `http.kulala_core_sha256`                                    | SHA-256 of the kulala-core binary allowed to run; `nil` lets kulala download a new one (then `sha256sum` it and pin again)                                                               |
 | `trust.git_timeout_ms`                                       | milliseconds the project trust check gives git; when git is slower, project code stays off and a notice names this setting                                                               |
+| `trust.max_files`, `max_mb`                                  | the most files, and megabytes in all, a lazygit or kulala approval reads; a larger set is refused without a prompt                                                                       |
 | `mason.registry`                                             | release tag of the Mason registry the packages are resolved from (`github:mason-org/mason-registry@<tag>`); `nil` follows the latest                                                     |
 | `mason.servers`, `tools`                                     | the Mason version of every language server and tool, installed as `name@version`; `:checkhealth myconfig` warns on a different one                                                       |
 | `spelling.project_dictionary`                                | path of the project dictionary, relative to the project root; `<leader>cw` and `Add to dictionary` write it, `""` leaves codebook to find `codebook.toml` itself                         |
@@ -621,6 +623,13 @@ when "cleaned up".
   store in `node_modules/.pnpm/…` included. An LSP edit into such a file fails with
   "Buffer is not 'modifiable'", which vtsls does not send for library code
   anyway; `:setlocal modifiable noreadonly` unlocks one buffer.
+- **Files that hold secrets keep no undo file** (`editor.no_undo_files`):
+  `'undofile'` is on, and its history of a `.env` or
+  `http-client.private.env.json` would outlive a rotated secret under
+  `stdpath("state")/undo`. A `BufReadPre` / `BufNewFile` / `BufFilePost`
+  autocmd, and `BufWritePre` for `:w {name}`, turns it off for those
+  buffers, also after `:saveas` or `:file` to such a name, and back on when a
+  buffer is renamed away; an undo file written before stays until deleted.
 
 ### LSP
 
@@ -985,15 +994,24 @@ when "cleaned up".
     files aside;
   - the same settings files and hooks of every populated submodule (a gitlink
     in the index whose folder holds a `.git`), since lazygit's `git status`
-    runs git in each of them; a folder reached twice is read once, and deeper
-    than eight levels, beyond 256 repositories or after ten seconds of
-    reading, lazygit does not start, as when a submodule's folder cannot be
-    resolved.
+    runs git in each of them, and the lazygit configs a submodule entered
+    inside lazygit loads: `lazygit.yml` in its common git directory and
+    `.lazygit.yml` in every parent of its folder, the superproject's own
+    included, and for a gitlink not populated yet (`git submodule update` can
+    populate it inside lazygit) `.lazygit.yml` in every folder above it and
+    `lazygit.yml` under `.git/modules/` by its path or its `.gitmodules` name
+    (a `.gitmodules` git cannot read keeps lazygit from starting);
+    a folder reached twice is read once, and beyond `trust.max_files` files,
+    deeper than eight levels, beyond 256 repositories or after ten seconds of
+    reading, the index included, lazygit does not start, as when a
+    submodule's folder cannot be resolved.
 
   The git these checks run ignores `core.fsmonitor` and an exported
   `GIT_CONFIG`, which would hide the repository's own settings from the list.
 
-  Each must be a regular file of at most 64 MB, and the whole set goes through
+  Each must be a regular file of at most 64 MB, the set at most
+  `trust.max_files` files and `trust.max_mb` MB in all (else lazygit does not
+  start and says why, unasked), and the whole set goes through
   the same Allow / Deny / Ignore prompt as a project root, keyed
   `lazygit:<main worktree>` in `trust.json`: one question per repository, asked
   again when any of those files changes, and `:ProjectTrust` lists, forgets
@@ -1293,16 +1311,18 @@ when "cleaned up".
     folder; `kulala://scratchpad` is the exception, unless the working
     directory holds a `kulala:` entry. That answer's fingerprint covers every
     `.http` and `.rest` file in the directory, symbolic links included, and
-    its `http-client.env.json`, so a
-    changed file asks again. A script a request loads from another file is not
-    covered, nor are two actions that send a request without running a script:
+    its `http-client.env.json`, so a changed file asks again; beyond
+    `trust.max_files` files or `trust.max_mb` MB, nothing runs. A script a
+    request loads from another file is not covered, nor are two actions that
+    send a request without running a script:
     the GraphQL schema download and the Run of the OpenAPI panel, which go to
     the URL the file names.
 
   The first time one of these tools needs a root, `trust.lua` asks: the
   prompt names the directory, says whether it is new or changed since it was
   allowed, and offers Allow, Deny and Ignore (the default); control
-  characters in its text are shown escaped (a newline as `^@`). The answer
+  characters in its text, and in `:ProjectTrust`'s messages, are shown
+  escaped (a newline as `^@`). The answer
   is kept in `stdpath("state")/myconfig/trust.json` (directory 700, file
   600):
   - Allow holds while the root's fingerprint (below) stays the same; any

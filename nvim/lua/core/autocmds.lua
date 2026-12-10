@@ -13,6 +13,29 @@ autocmd("TextYankPost", {
   end,
 })
 
+local function holds_secrets(name)
+  local tail = vim.fs.basename(name)
+  return vim.iter(user.editor.no_undo_files):any(function(pattern)
+    return vim.regex("\\c" .. vim.fn.glob2regpat(pattern)):match_str(tail) ~= nil
+  end)
+end
+
+autocmd({ "BufReadPre", "BufNewFile", "BufFilePost", "BufWritePre" }, {
+  group = augroup("no_undo_files"),
+  desc = "Keep no undo history on disk for files that hold secrets",
+  callback = function(event)
+    local name = event.event == "BufWritePre" and event.match
+      or vim.api.nvim_buf_get_name(event.buf)
+    if holds_secrets(name) then
+      vim.b[event.buf].no_undo_file = true
+      vim.bo[event.buf].undofile = false
+    elseif vim.b[event.buf].no_undo_file then
+      vim.b[event.buf].no_undo_file = nil
+      vim.bo[event.buf].undofile = vim.go.undofile
+    end
+  end,
+})
+
 autocmd("BufWritePre", {
   group = augroup("trim_whitespace"),
   desc = "Trim trailing whitespace (markdown excluded: two spaces = line break)",

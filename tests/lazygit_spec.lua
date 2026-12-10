@@ -455,6 +455,144 @@ return {
     end,
   },
   {
+    "RULE-041 a submodule's lazygit configs and the superproject's .lazygit.yml join the set",
+    function(t)
+      local root = repo(t)
+      local sub = vim.fs.joinpath(root, "sub")
+      vim.fn.mkdir(sub, "p")
+      t.git(sub, "init", "-q")
+      t.write(vim.fs.joinpath(sub, "f.txt"), "x")
+      t.git(sub, "add", "f.txt")
+      t.git(sub, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c")
+      t.git(root, "add", "sub")
+      t.write(vim.fs.joinpath(sub, ".git/lazygit.yml"), "")
+      t.write(vim.fs.joinpath(root, ".lazygit.yml"), "")
+      local sets = approval_set(t)
+      lazygit(t).open()
+      t.eq(relative(sets[1].files, root), { ".lazygit.yml", "sub/.git/lazygit.yml" })
+      close_floats()
+    end,
+  },
+  {
+    "RULE-041 an unpopulated submodule's lazygit configs join the set",
+    function(t)
+      local root = repo(t)
+      local head = vim.trim(t.git(root, "hash-object", "-w", "--stdin"))
+      for _, path in ipairs({ "dir1/unpop", "dir2/named" }) do
+        t.git(root, "update-index", "--add", "--cacheinfo", "160000," .. head .. "," .. path)
+      end
+      t.write(vim.fs.joinpath(root, ".gitmodules"), '[submodule "custom"]\n\tpath = dir2/named\n')
+      t.write(vim.fs.joinpath(root, "dir1/.lazygit.yml"), "")
+      t.write(vim.fs.joinpath(root, ".git/modules/dir1/unpop/lazygit.yml"), "")
+      t.write(vim.fs.joinpath(root, ".git/modules/custom/lazygit.yml"), "")
+      local sets = approval_set(t)
+      lazygit(t).open()
+      t.eq(relative(sets[1].files, root), {
+        ".git/modules/custom/lazygit.yml",
+        ".git/modules/dir1/unpop/lazygit.yml",
+        "dir1/.lazygit.yml",
+      })
+      close_floats()
+    end,
+  },
+  {
+    "RULE-041 an unreadable .gitmodules beside an unpopulated gitlink refuses",
+    function(t)
+      local root = repo(t)
+      local head = vim.trim(t.git(root, "hash-object", "-w", "--stdin"))
+      t.git(root, "update-index", "--add", "--cacheinfo", "160000," .. head .. ",dir1/unpop")
+      t.write(vim.fs.joinpath(root, ".gitmodules"), "[submodule\n")
+      local asked = t.ui(ALLOW)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq({ #started, #asked }, { 0, 0 })
+      t.ok(t.noted("could not read"), vim.inspect(t.notes()))
+    end,
+  },
+  {
+    "RULE-041 a submodule whose git directory has a newline in its path refuses",
+    function(t)
+      local root = repo(t)
+      local sub = vim.fs.joinpath(root, "a\n/x")
+      vim.fn.mkdir(sub, "p")
+      t.git(sub, "init", "-q")
+      t.write(vim.fs.joinpath(sub, "f.txt"), "x")
+      t.git(sub, "add", "f.txt")
+      t.git(sub, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c")
+      t.write(vim.fs.joinpath(sub, ".git/hooks/pre-commit"), "#!/bin/sh\n", "755")
+      local head = vim.trim(t.git(sub, "rev-parse", "HEAD"))
+      t.git(root, "update-index", "--add", "--cacheinfo", "160000," .. head .. ",a\n/x")
+      local asked = t.ui(ALLOW)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq({ #started, #asked }, { 0, 0 })
+      t.ok(t.noted("could not describe"), vim.inspect(t.notes()))
+    end,
+  },
+  {
+    "RULE-041 the ten-second budget covers reading a long index",
+    function(t)
+      local root = repo(t)
+      local lines = {}
+      for i = 1, 1500 do
+        lines[i] = ("160000 %s\tl%d"):format(("1"):rep(40), i)
+      end
+      vim
+        .system({ "git", "-C", root, "update-index", "--index-info" }, {
+          stdin = table.concat(lines, "\n") .. "\n",
+        })
+        :wait()
+      local late, calls = false, 0
+      local system = vim.system
+      t.stub(vim, "system", function(cmd, ...)
+        local job = system(cmd, ...)
+        if not vim.list_contains(cmd, "ls-files") then
+          return job
+        end
+        return {
+          wait = function(_, ...)
+            local result = job:wait(...)
+            late = true
+            return result
+          end,
+        }
+      end)
+      local hrtime = vim.uv.hrtime
+      t.stub(vim.uv, "hrtime", function()
+        if late then
+          calls = calls + 1
+          if calls > 1 then
+            return hrtime() + 1e12
+          end
+        end
+        return hrtime()
+      end)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq(#started, 0)
+      t.ok(t.noted("took over 10 s"), vim.inspect(t.notes()))
+    end,
+  },
+  {
+    "RULE-041 an approval set above trust.max_files or trust.max_mb is refused unasked",
+    function(t)
+      local root = repo(t)
+      for _, name in ipairs({ "pre-commit", "post-checkout", "pre-push" }) do
+        t.write(vim.fs.joinpath(root, ".git/hooks", name), "#!/bin/sh\n", "755")
+      end
+      local limits = require("user.settings").trust
+      for _, case in ipairs({ { 2, 256 }, { 1000, 0 } }) do
+        t.stub(limits, "max_files", case[1])
+        t.stub(limits, "max_mb", case[2])
+        local asked = t.ui(ALLOW)
+        local lg, started = lazygit(t)
+        lg.open()
+        t.eq({ #started, #asked }, { 0, 0 })
+        t.ok(t.noted("trust%.max_files"), vim.inspect(t.notes()))
+      end
+    end,
+  },
+  {
     "RULE-041 hooks kept in the work tree are named in the prompt and warned about",
     function(t)
       local root = repo(t)

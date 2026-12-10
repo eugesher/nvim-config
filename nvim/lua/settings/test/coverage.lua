@@ -85,7 +85,7 @@ function M.init()
     for _, dir in ipairs(dirs) do
       if not trust.allowed(dir) then
         vim.notify(
-          ("coverage: not run, %s is not trusted (:ProjectTrust)"):format(dir),
+          ("coverage: not run, %s is not trusted (:ProjectTrust)"):format(vim.fn.strtrans(dir)),
           vim.log.levels.WARN
         )
         return

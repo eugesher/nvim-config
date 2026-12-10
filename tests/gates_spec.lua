@@ -381,4 +381,30 @@ return {
       t.eq({ ran, #asked }, { 2, 1 })
     end,
   },
+  {
+    "RULE-020 files that hold secrets keep no undo history on disk",
+    function(t)
+      require("core.autocmds")
+      local dir = t.project("secrets")
+      vim.o.undofile = true
+      for _, name in ipairs({ ".env", ".ENV", "prod.env", "http-client.private.env.json", "id_rsa" }) do
+        vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, name)))
+        t.eq(vim.bo.undofile, false, name)
+      end
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, "a.ts")))
+      t.eq(vim.bo.undofile, true)
+      vim.cmd("silent saveas " .. vim.fn.fnameescape(vim.fs.joinpath(dir, "sub/.env")))
+      t.eq(vim.bo.undofile, false, ":saveas .env")
+      vim.cmd("silent file " .. vim.fn.fnameescape(vim.fs.joinpath(dir, "b.ts")))
+      t.eq(vim.bo.undofile, true, ":file b.ts")
+      vim.cmd.enew()
+      vim.cmd("silent write " .. vim.fn.fnameescape(vim.fs.joinpath(dir, "x.env")))
+      t.eq(vim.bo.undofile, false, ":write x.env from an unnamed buffer")
+      t.stub(require("user.settings").editor, "no_undo_files", {})
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, "c.ts")))
+      t.eq(vim.bo.undofile, true, "an empty list")
+      vim.cmd("silent! %bwipeout!")
+      vim.o.undofile = false
+    end,
+  },
 }

@@ -202,6 +202,41 @@ local function resolve_setting(value, base)
   return value:find("^/") and value or vim.fs.joinpath(base, value)
 end
 
+local function over_budget(state)
+  return vim.uv.hrtime() / 1e6 >= state.deadline
+    and ("reading the repository and its submodules took over %d s"):format(SCAN_BUDGET_MS / 1000)
+end
+
+local function submodule_names(git, dir)
+  local names = {}
+  if not vim.uv.fs_lstat(vim.fs.joinpath(dir, ".gitmodules")) then
+    return names
+  end
+  local listing, code =
+    git({ "config", "-f", ".gitmodules", "-z", "--get-regexp", "^submodule\\..*\\.path$" })
+  if code ~= 0 and code ~= 1 then
+    return nil
+  end
+  for record in vim.gsplit(listing or "", "\0", { plain = true }) do
+    local name, path = record:match("^submodule%.(.*)%.path\n(.*)$")
+    if name then
+      names[path] = name
+    end
+  end
+  return names
+end
+
+local function add(state, files, path)
+  if path and not state.listed[path] then
+    state.listed[path] = true
+    if vim.uv.fs_lstat(path) then
+      files[#files + 1] = path
+    end
+  end
+  return #files > user.trust.max_files
+    and ("more than trust.max_files (%d) files to check"):format(user.trust.max_files)
+end
+
 local function scan(dir, files, moving, depth, state)
   if depth > MAX_DEPTH then
     return ("submodules nest deeper than %d levels"):format(MAX_DEPTH)
@@ -222,19 +257,45 @@ local function scan(dir, files, moving, depth, state)
     )
   end
   local listing = git({ "config", "--includes", "--show-scope", "--show-origin", "-z", "--list" })
+  local common = git({ "rev-parse", "--path-format=absolute", "--git-common-dir" })
   local hooks = git({ "rev-parse", "--path-format=absolute", "--git-path", "hooks" })
+  common = common and common:gsub("\n$", "")
+  hooks = hooks and hooks:gsub("\n$", "")
   local index = git({ "ls-files", "--stage", "-z" }, 10000)
   local top = real_path(dir)
-  if vim.uv.hrtime() / 1e6 >= state.deadline then
-    return ("reading the repository and its submodules took over %d s"):format(
-      SCAN_BUDGET_MS / 1000
-    )
+  if over_budget(state) then
+    return over_budget(state)
   end
-  if not listing or not hooks or not index or not top then
+  if
+    not listing
+    or not hooks
+    or not index
+    or not top
+    or not common
+    or common:find("\n", 1, true)
+    or not common:find("^/")
+  then
     return "git could not describe " .. dir
   end
   state.seen[top] = true
-  local roots = vim.list_extend({ top, vim.fs.normalize(dir, { expand_env = false }) }, state.roots)
+  local base = vim.fs.normalize(dir, { expand_env = false })
+  local function add_parents(start)
+    for parent in vim.fs.parents(start) do
+      local refused = add(state, files, vim.fs.joinpath(parent, ".lazygit.yml"))
+      if refused then
+        return refused
+      end
+    end
+  end
+  if depth > 0 then
+    local refused = add(state, files, vim.fs.joinpath(common, "lazygit.yml"))
+      or add_parents(base)
+      or add_parents(top)
+    if refused then
+      return refused
+    end
+  end
+  local roots = vim.list_extend({ top, base }, state.roots)
   local function note(path)
     if not moving or not path then
       return
@@ -282,24 +343,54 @@ local function scan(dir, files, moving, depth, state)
     end
   end
   if risky then
-    vim.list_extend(files, vim.tbl_keys(origins))
+    for origin in vim.spairs(origins) do
+      local refused = add(state, files, origin)
+      if refused then
+        return refused
+      end
+    end
   end
-  hooks = hooks:gsub("\n$", "")
   note(hooks)
   if vim.uv.fs_stat(hooks) then
+    local entries = 0
     for name in vim.fs.dir(hooks) do
+      entries = entries + 1
+      if entries % 1000 == 0 and over_budget(state) then
+        return over_budget(state)
+      end
       local path = vim.fs.joinpath(hooks, name)
       if not name:match("%.sample$") and vim.fn.executable(path) == 1 then
-        files[#files + 1] = path
+        local refused = add(state, files, path)
+        if refused then
+          return refused
+        end
       end
     end
   end
   local outer = state.roots
   state.roots = roots
+  local records, names = 0, nil
   for record in vim.gsplit(index, "\0", { plain = true }) do
-    local link = record:match("^160000 %x+ %d+\t(.+)$")
-    local sub = link and vim.fs.joinpath(dir, link)
+    records = records + 1
+    if records % 1000 == 0 and over_budget(state) then
+      return over_budget(state)
+    end
+    local link = record:sub(1, 7) == "160000 " and record:match("^160000 %x+ %d+\t(.+)$")
+    local sub = link and vim.fs.normalize(vim.fs.joinpath(dir, link), { expand_env = false })
     local populated = sub and vim.uv.fs_lstat(vim.fs.joinpath(sub, ".git"))
+    if sub and not populated then
+      names = names or submodule_names(git, dir)
+      if not names then
+        return "git could not read " .. vim.fs.joinpath(dir, ".gitmodules")
+      end
+      local refused = add_parents(sub)
+        or add(state, files, vim.fs.joinpath(common, "modules", link, "lazygit.yml"))
+        or names[link]
+          and add(state, files, vim.fs.joinpath(common, "modules", names[link], "lazygit.yml"))
+      if refused then
+        return refused
+      end
+    end
     local real = populated and real_path(sub)
     if populated and not real then
       return "git could not describe " .. sub
@@ -312,6 +403,7 @@ local function scan(dir, files, moving, depth, state)
     end
   end
   state.roots = outer
+  return over_budget(state) or nil
 end
 
 local function repo_files()
@@ -330,27 +422,26 @@ local function repo_files()
   if common:find("\n", 1, true) or not common:find("^/") or not main then
     return nil
   end
-  local files = { vim.fs.joinpath(common, "lazygit.yml") }
-  for dir in vim.fs.parents(main) do
-    files[#files + 1] = vim.fs.joinpath(dir, ".lazygit.yml")
-  end
-  local moving = tree and {} or nil
-  local refused = scan(top, files, moving, 0, {
+  local state = {
     scans = 0,
     seen = {},
     roots = {},
+    listed = {},
     deadline = vim.uv.hrtime() / 1e6 + SCAN_BUDGET_MS,
-  })
+  }
+  local files = {}
+  add(state, files, vim.fs.joinpath(common, "lazygit.yml"))
+  for dir in vim.fs.parents(main) do
+    add(state, files, vim.fs.joinpath(dir, ".lazygit.yml"))
+  end
+  local moving = tree and {} or nil
+  local refused = scan(top, files, moving, 0, state)
   if refused then
     return nil, refused
   end
   local inside = vim.tbl_keys(moving or {})
   table.sort(inside)
-  return vim.tbl_filter(function(file)
-    return vim.uv.fs_lstat(file) ~= nil
-  end, files),
-    main,
-    inside
+  return files, main, inside
 end
 
 local function geometry()
@@ -404,9 +495,9 @@ function M.open(args)
         table.concat(vim.tbl_map(vim.fn.strtrans, inside), ", ")
       )
     or ""
-  if
-    #files > 0
-    and not trust.approve(
+  local allowed, reason = true, nil
+  if #files > 0 then
+    allowed, reason = trust.approve(
       "lazygit:" .. main,
       files,
       "Repository " .. main,
@@ -415,9 +506,11 @@ function M.open(args)
         moving
       )
     )
-  then
+  end
+  if not allowed then
     vim.notify(
-      "Lazygit not started: the repository's git settings are not allowed (:ProjectTrust)",
+      "Lazygit not started: "
+        .. (reason or "the repository's git settings are not allowed (:ProjectTrust)"),
       vim.log.levels.WARN
     )
     return

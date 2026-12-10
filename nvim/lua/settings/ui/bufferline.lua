@@ -101,7 +101,9 @@ local function close_if_gone(bufnr)
   then
     return
   end
-  vim.notify(("%s no longer exists, buffer closed"):format(vim.fn.fnamemodify(name, ":~:.")))
+  vim.notify(
+    ("%s no longer exists, buffer closed"):format(vim.fn.strtrans(vim.fn.fnamemodify(name, ":~:.")))
+  )
   M.safe_buffer_delete(bufnr, false)
 end
 
