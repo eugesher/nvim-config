@@ -253,8 +253,8 @@ return {
     function(t)
       local root = git_project(t, "p", { ["package.json"] = "{}" })
       t.git(root, "add", ".")
-      vim.env.TRUST_NM = "/usr/lib/node_modules"
-      vim.env.TRUST_UP = "../.."
+      t.setenv("TRUST_NM", "/usr/lib/node_modules")
+      t.setenv("TRUST_UP", "../..")
       for _, name in ipairs({ "$HOME", "x$PATH", "$TRUST_NM", "$TRUST_UP/x" }) do
         local dir = vim.fs.joinpath(root, name)
         local file = t.write(vim.fs.joinpath(dir, "a.js"), "")
@@ -262,6 +262,19 @@ return {
         package.loaded["core.trust"] = nil
         t.eq(require("core.trust").root(file), dir, name)
       end
+    end,
+  },
+  {
+    "RULE-039 a buffer without a file name walks from the working directory",
+    function(t)
+      local root = git_project(t, "p", { ["package.json"] = "{}" })
+      t.git(root, "add", ".")
+      local dir = vim.fs.joinpath(root, "sub")
+      t.write(vim.fs.joinpath(dir, ".prettierrc.cjs"), "")
+      vim.fn.chdir(dir)
+      vim.cmd.enew()
+      package.loaded["core.trust"] = nil
+      t.eq(require("core.trust").root(0), dir)
     end,
   },
   {

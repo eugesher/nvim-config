@@ -413,9 +413,9 @@ local function scan_client(bufnr)
   if client then
     return client
   end
-  local cwd = vim.fs.normalize(vim.fn.getcwd())
+  local cwd = vim.fs.normalize(vim.fn.getcwd(), { expand_env = false })
   for _, candidate in ipairs(vim.lsp.get_clients({ name = SERVER })) do
-    local root = candidate.root_dir and vim.fs.normalize(candidate.root_dir)
+    local root = candidate.root_dir and vim.fs.normalize(candidate.root_dir, { expand_env = false })
     if root and (cwd == root or vim.startswith(cwd, root .. "/")) then
       return candidate
     end

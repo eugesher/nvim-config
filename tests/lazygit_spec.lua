@@ -281,6 +281,19 @@ return {
     end,
   },
   {
+    "RULE-041 an origin reached through a link and .. joins the set by its real path",
+    function(t)
+      local root = repo(t)
+      vim.fn.mkdir(vim.fs.joinpath(root, "sub/inner"), "p")
+      vim.uv.fs_symlink(vim.fs.joinpath(root, "sub/inner"), vim.fs.joinpath(root, ".git/link"))
+      t.write(vim.fs.joinpath(root, "sub/x.cfg"), "[core]\n\tpager = less\n")
+      t.git(root, "config", "--local", "include.path", "link/../x.cfg")
+      local sets = approval_set(t)
+      lazygit(t).open()
+      t.eq(relative(sets[1].files, root), { ".git/config", "sub/x.cfg" })
+    end,
+  },
+  {
     "RULE-041 Q13 pinned: the repository's own .lazygit.yml is outside the set",
     function(t)
       local root = repo(t)

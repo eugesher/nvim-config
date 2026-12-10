@@ -835,9 +835,11 @@ when "cleaned up".
   result into `params.initializationOptions`: `config.init_options` has already
   been copied into the initialize request by then, and a change made there
   arrives nowhere. `.codebook` is a root marker as well, so a project whose only
-  mark is its dictionary is still recognized. Without `configPath` a project
-  without a `codebook.toml` loses every added word without a message: the server
-  has no file to save to.
+  mark is its dictionary is still recognized. The root is found by `root_dir`
+  walking up from the buffer's name as written, so a `$NAME` in a folder name
+  stays literal and the project is pinned as usual. Without `configPath` a
+  project without a `codebook.toml` loses every added word without a message:
+  the server has no file to save to.
 - **Added words are lowered on the client.** codebook 0.3.42 stores a word in
   the case the command hands it, so `NVI` and `nvi` could both end up in the
   file. The client config maps `codebook.addWord` and `codebook.addWordGlobal`
@@ -964,13 +966,14 @@ when "cleaned up".
   - when any repository-scope setting runs commands (`filter.*`, `diff.*`,
     `difftool.*`, `mergetool.*`, `gpg.*`, `include*`, `trailer.*`,
     `submodule.*.update`, `core.pager`, `core.sshCommand`,
-    `core.alternateRefsCommand`, `core.hooksPath`, `remote.*.vcs` and the
-    like), every file those settings come from: git lists them with
-    `config --includes --show-scope --show-origin -z`, run in the work tree's
-    top directory because it prints the origins relative to it, so
-    `.git/config`, `.git/config.worktree` and included files at any depth all
-    count, whatever their names hold, from any directory Neovim was started
-    in; an origin that does not exist keeps lazygit from starting;
+    `core.alternateRefsCommand`, `core.hooksPath`, `remote.*.vcs` and the like),
+    every file those settings come from: git lists them with `config --includes
+    --show-scope --show-origin -z`, run in the work tree's top directory because
+    it prints the origins relative to it, so `.git/config`,
+    `.git/config.worktree` and included files at any depth all count, whatever
+    their names hold, from any directory Neovim was started in; each origin
+    counts under its real path (links and `..` resolved by the file system), and
+    one that does not exist or cannot be resolved keeps lazygit from starting;
   - every executable hook in the hooks directory git uses
     (`rev-parse --git-path hooks`, which follows `core.hooksPath`), `.sample`
     files aside.
@@ -1447,19 +1450,21 @@ when "cleaned up".
     archive unpacked into `tmp/`, or a `prettier.config.cjs` dropped next to a
     tracked `package.json`). Every directory from the file's up to the
     repository root is checked, and the deepest such directory becomes the root,
-    so a config dropped a few levels above the file counts too. Paths of file
-    buffers are compared as they are written: a `$NAME` in a folder name is
-    never expanded, so a folder named `$HOME` or `$NODE_PATH` holding a config
-    is a root of its own; each check is cached by the directory's modification
-    time, so a file added later is noticed. A buffer whose name is not an
-    absolute path (`oil://`, `diffview://`, `term://`) keeps the repository
-    root. Outside a repository nothing is tracked, so the deepest directory
-    between the file and its `package.json` / `tsconfig.json` / `jsconfig.json`
-    root that holds any of the files above becomes the root: a config added to
-    an allowed tree later is asked about. eslint then needs both its root and
-    that one. vtsls starts in it as well. A directory under `node_modules` stays
-    part of the root above it, so following a definition into a dependency
-    starts no new server and asks nothing. A git command slower than
+    so a config dropped a few levels above the file counts too. Paths are
+    compared as they are written, the roots found included: a `$NAME` in a
+    folder name is never expanded, so a folder named `$HOME` or `$NODE_PATH`
+    holding a config is a root of its own; each check is cached by the
+    directory's modification time, so a file added later is noticed. A buffer
+    whose name is not an absolute path (`oil://`, `diffview://`, `term://`, an
+    unnamed buffer) or that is not a file buffer is checked from Neovim's
+    working directory the same way, since prettier looks for its config there.
+    Outside a repository nothing is tracked, so the deepest directory between
+    the file and its `package.json` / `tsconfig.json` / `jsconfig.json` root
+    that holds any of the files above becomes the root: a config added to an
+    allowed tree later is asked about. eslint then needs both its root and that
+    one. vtsls starts in it as well. A directory under `node_modules` stays part
+    of the root above it, so following a definition into a dependency starts no
+    new server and asks nothing. A git command slower than
     `trust.git_timeout_ms` keeps project code off without a prompt and says so
     once per session. A `.git` that appears in a directory allowed without one,
     or a `.git` file or symbolic link that is pointed at another repository,

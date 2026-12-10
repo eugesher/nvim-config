@@ -10,6 +10,7 @@ local started = {}
 local refusals = {}
 
 local KEPT_COPIES = 5
+local ROOT_MARKERS = { ".codebook", "codebook.toml", ".codebook.toml", ".git" }
 
 local function project_dictionary(root)
   local path = user.spelling.project_dictionary
@@ -79,7 +80,7 @@ local function renamable(path)
 end
 
 local function pin_root(root)
-  local path = vim.fs.normalize(root)
+  local path = vim.fs.normalize(root, { expand_env = false })
   local cwd = vim.uv.cwd()
   local before = vim.uv.fs_stat(".")
   if not cwd or not before then
@@ -191,7 +192,12 @@ M.config = {
     "http",
     "gitcommit",
   },
-  root_markers = { ".codebook", "codebook.toml", ".codebook.toml", ".git" },
+  root_markers = ROOT_MARKERS,
+  root_dir = function(bufnr, on_dir)
+    local name = vim.api.nvim_buf_get_name(bufnr)
+    local start = name:find("^/") and vim.bo[bufnr].buftype == "" and name or vim.uv.cwd()
+    on_dir(start and trust.find_root(start, ROOT_MARKERS) or nil)
+  end,
   exit_timeout = 500,
   init_options = {
     logLevel = "info",
@@ -214,7 +220,7 @@ M.config = {
     if client.root_dir then
       roots[client.id], refusals[client.id] = pin_root(client.root_dir)
       if roots[client.id] == nil then
-        local root = vim.fs.normalize(client.root_dir)
+        local root = vim.fs.normalize(client.root_dir, { expand_env = false })
         local before = vim.uv.fs_realpath(client.root_dir)
         local stat = vim.uv.fs_lstat(client.root_dir)
         local after = vim.uv.fs_realpath(client.root_dir)

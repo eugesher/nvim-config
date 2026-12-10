@@ -151,7 +151,7 @@ end
 
 local function find_root(path, markers)
   if type(path) ~= "string" or not path:find("^/") then
-    return vim.fs.root(path, markers)
+    return nil
   end
   path = vim.fs.normalize(path, { expand_env = false })
   local dirs = { path }
@@ -363,23 +363,37 @@ local function holds_marker(dir)
   end)
 end
 
+local function start_of(source)
+  local cwd = vim.uv.cwd()
+  if type(source) == "string" then
+    local path = source:find("^/") and source or cwd and vim.fs.joinpath(cwd, source)
+    return path, path and vim.fn.isdirectory(path) == 1
+  end
+  local name = vim.api.nvim_buf_get_name(source)
+  if name:find("^/") and vim.bo[source].buftype == "" then
+    return name, false
+  end
+  return cwd, true
+end
+
+M.find_root = find_root
+
 function M.root(source)
-  local name = type(source) == "string" and source or vim.api.nvim_buf_get_name(source)
-  local literal = name:find("^/") and (type(source) == "string" or vim.bo[source].buftype == "")
-  local start = literal and name or source
+  local start, is_dir = start_of(source)
+  if not start then
+    return nil
+  end
   local git_root = find_root(start, ".git")
   local top = git_root or find_root(start, root_markers)
   if not top then
     return nil
   end
-  if
-    not name:find("^/") or not git_root and ("/" .. top .. "/"):find("/node_modules/", 1, true)
-  then
+  if not git_root and ("/" .. top .. "/"):find("/node_modules/", 1, true) then
     return top
   end
   local nested = git_root and untracked or holds_marker
-  local dir = vim.fs.normalize(name, { expand_env = false })
-  if type(source) ~= "string" or vim.fn.isdirectory(dir) == 0 then
+  local dir = vim.fs.normalize(start, { expand_env = false })
+  if not is_dir then
     dir = vim.fs.dirname(dir)
   end
   local prefix = top == "/" and top or top .. "/"
