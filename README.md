@@ -1002,10 +1002,22 @@ when "cleaned up".
     populate it inside lazygit) `.lazygit.yml` in every folder above it and
     `lazygit.yml` under `.git/modules/` by its path or its `.gitmodules` name
     (a `.gitmodules` git cannot read keeps lazygit from starting);
+  - for the repository and every submodule the check reads, every entry
+    under `modules/` in its own git directory (`.git/worktrees/<name>/` in a
+    linked worktree), the git directories of its populated submodules aside:
+    a submodule update inside lazygit reuses such a git directory, hooks and
+    settings included, whatever branch it comes from. The prompt names them,
+    and the approval holds while each file there keeps its mode, inode,
+    size and change time; loose objects and packs beside a `HEAD` only have
+    to be plain files and neither count nor change it; a link, a
+    special file, a `commondir`, `gitdir` or `*.lock` file there keeps
+    lazygit from starting, as does a `config` or `config.worktree` there
+    with an `includeIf`, `core.hooksPath`, an include outside that
+    `modules/` or a `core.worktree` outside the work tree;
     a folder reached twice is read once, and beyond `trust.max_files` files,
-    deeper than eight levels, beyond 256 repositories or after ten seconds of
-    reading, the index included, lazygit does not start, as when a
-    submodule's folder cannot be resolved.
+    or entries, deeper than eight levels, beyond 256 repositories or after
+    ten seconds of reading, the index included, lazygit does not start, as
+    when a submodule's folder cannot be resolved.
 
   The git these checks run ignores `core.fsmonitor` and an exported
   `GIT_CONFIG`, which would hide the repository's own settings from the list.

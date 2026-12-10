@@ -237,6 +237,159 @@ local function add(state, files, path)
     and ("more than trust.max_files (%d) files to check"):format(user.trust.max_files)
 end
 
+local function settled_path(path)
+  local rest, probe = {}, path
+  while probe ~= "/" and not real_path(probe) do
+    table.insert(rest, 1, vim.fs.basename(probe))
+    probe = vim.fs.dirname(probe)
+  end
+  local base = real_path(probe)
+  return base and (#rest > 0 and vim.fs.joinpath(base, unpack(rest)) or base)
+end
+
+local function in_checkout(path, top)
+  local prefix = top == "/" and top or top .. "/"
+  return vim.startswith(path, prefix) and not ("/" .. path:sub(#prefix + 1) .. "/"):find("/%.git/")
+end
+
+local function check_module_config(file, root, top, state)
+  local dir = vim.fs.dirname(file)
+  local left = state.deadline - vim.uv.hrtime() / 1e6
+  local listing = left > 0
+    and git_output({
+      "-C",
+      dir,
+      "config",
+      "-f",
+      vim.fs.basename(file),
+      "--includes",
+      "--show-origin",
+      "-z",
+      "--list",
+    }, { clear = REPOSITORY_ENV, timeout = math.min(2000, math.ceil(left)) })
+  if over_budget(state) then
+    return over_budget(state)
+  end
+  if not listing then
+    return "git could not read " .. file
+  end
+  local fields = vim.split(listing, "\0", { plain = true })
+  for i = 1, #fields - 1, 2 do
+    local origin = fields[i]:match("^file:(.+)$")
+    local key, value = fields[i + 1]:match("^([^\n]*)\n?(.*)$")
+    key = key:lower()
+    origin = origin and real_path(origin:find("^/") and origin or vim.fs.joinpath(dir, origin))
+    if not origin or not vim.startswith(origin, root .. "/") then
+      return ("%s includes a file outside %s"):format(file, root)
+    end
+    if key:find("^includeif%.") or key == "core.hookspath" then
+      return ("%s sets %s"):format(file, key)
+    end
+    if key == "include.path" then
+      local target = resolve_setting(value, vim.fs.dirname(origin))
+      target = target and settled_path(vim.fs.normalize(target, { expand_env = false }))
+      if not target or not vim.startswith(target, root .. "/") then
+        return ("%s includes a file outside %s"):format(file, root)
+      end
+    end
+    if key == "core.worktree" then
+      local tree = value:find("^/") and value or vim.fs.joinpath(dir, value)
+      tree = settled_path(vim.fs.normalize(tree, { expand_env = false }))
+      if not tree or not in_checkout(tree, top) then
+        return ("%s points core.worktree outside the work tree"):format(file)
+      end
+    end
+  end
+end
+
+local function walk_modules(root, top, state)
+  local stat = vim.uv.fs_lstat(root)
+  if not stat then
+    return
+  end
+  local real = stat.type == "directory" and real_path(root)
+  if not real then
+    return root .. " is not a plain folder"
+  end
+  local pending, kinds = { real }, {}
+  while #pending > 0 do
+    local dir = table.remove(pending)
+    local kind = kinds[dir]
+    local handle = vim.uv.fs_scandir(dir)
+    if not handle then
+      return dir .. " cannot be read"
+    end
+    while true do
+      local name = vim.uv.fs_scandir_next(handle)
+      if not name then
+        break
+      end
+      local path = vim.fs.joinpath(dir, name)
+      state.visited = state.visited + 1
+      if state.visited % 1000 == 0 and over_budget(state) then
+        return over_budget(state)
+      end
+      local object = not state.commons[path]
+        and (
+          kind == "objects" and (name:find("^%x%x$") or name == "pack")
+          or kind == "loose" and name:find("^%x+$")
+          or kind == "pack" and name:find("^pack%-%x+%.%w+$")
+        )
+      if object then
+        local entry = vim.uv.fs_lstat(path)
+        if not entry or entry.type ~= (kind == "objects" and "directory" or "file") then
+          return path .. " is a link or a special file"
+        end
+        if kind == "objects" then
+          kinds[path] = name == "pack" and "pack" or "loose"
+          pending[#pending + 1] = path
+        end
+      elseif not state.commons[path] then
+        local entry = vim.uv.fs_lstat(path)
+        if not entry or entry.type ~= "file" and entry.type ~= "directory" then
+          return path .. " is a link or a special file"
+        end
+        if name == "commondir" or name == "gitdir" or name:find("%.lock$") then
+          return ("%s points git elsewhere or is locked"):format(path)
+        end
+        if entry.type == "directory" then
+          kinds[path] = name == "objects"
+              and vim.uv.fs_lstat(vim.fs.joinpath(dir, "HEAD"))
+              and "objects"
+            or nil
+          pending[#pending + 1] = path
+        else
+          state.entries = state.entries + 1
+          if state.entries > user.trust.max_files then
+            return ("more than trust.max_files (%d) files under %s"):format(
+              user.trust.max_files,
+              root
+            )
+          end
+          state.manifest[#state.manifest + 1] = table.concat({
+            ("%q"):format(path),
+            entry.mode,
+            entry.ino,
+            entry.size,
+            entry.mtime.sec,
+            entry.mtime.nsec,
+            entry.ctime.sec,
+            entry.ctime.nsec,
+          }, " ")
+          state.reused[vim.fs.joinpath(real, path:sub(#real + 2):match("^[^/]+"))] = true
+          if name == "config" or name == "config.worktree" then
+            local refused = check_module_config(path, real, top, state)
+            if refused then
+              return refused
+            end
+          end
+        end
+      end
+    end
+  end
+  return over_budget(state) or nil
+end
+
 local function scan(dir, files, moving, depth, state)
   if depth > MAX_DEPTH then
     return ("submodules nest deeper than %d levels"):format(MAX_DEPTH)
@@ -259,6 +412,8 @@ local function scan(dir, files, moving, depth, state)
   local listing = git({ "config", "--includes", "--show-scope", "--show-origin", "-z", "--list" })
   local common = git({ "rev-parse", "--path-format=absolute", "--git-common-dir" })
   local hooks = git({ "rev-parse", "--path-format=absolute", "--git-path", "hooks" })
+  local git_dir = git({ "rev-parse", "--absolute-git-dir" })
+  git_dir = git_dir and git_dir:gsub("\n$", "")
   common = common and common:gsub("\n$", "")
   hooks = hooks and hooks:gsub("\n$", "")
   local index = git({ "ls-files", "--stage", "-z" }, 10000)
@@ -274,10 +429,16 @@ local function scan(dir, files, moving, depth, state)
     or not common
     or common:find("\n", 1, true)
     or not common:find("^/")
+    or not git_dir
+    or git_dir:find("\n", 1, true)
+    or not git_dir:find("^/")
   then
     return "git could not describe " .. dir
   end
   state.seen[top] = true
+  if depth > 0 and real_path(git_dir) and real_path(git_dir) == real_path(common) then
+    state.commons[real_path(git_dir)] = true
+  end
   local base = vim.fs.normalize(dir, { expand_env = false })
   local function add_parents(start)
     for parent in vim.fs.parents(start) do
@@ -403,13 +564,17 @@ local function scan(dir, files, moving, depth, state)
     end
   end
   state.roots = outer
+  local refused = walk_modules(vim.fs.joinpath(git_dir, "modules"), top, state)
+  if refused then
+    return refused
+  end
   return over_budget(state) or nil
 end
 
 local function repo_files()
   local common, code = git_output({ "rev-parse", "--path-format=absolute", "--git-common-dir" })
   if code == 128 then
-    return {}, nil, {}
+    return {}, nil, {}, {}, ""
   end
   if not common then
     return nil
@@ -427,6 +592,11 @@ local function repo_files()
     seen = {},
     roots = {},
     listed = {},
+    commons = {},
+    entries = 0,
+    visited = 0,
+    manifest = {},
+    reused = {},
     deadline = vim.uv.hrtime() / 1e6 + SCAN_BUDGET_MS,
   }
   local files = {}
@@ -441,7 +611,10 @@ local function repo_files()
   end
   local inside = vim.tbl_keys(moving or {})
   table.sort(inside)
-  return files, main, inside
+  local reused = vim.tbl_keys(state.reused)
+  table.sort(reused)
+  table.sort(state.manifest)
+  return files, main, inside, reused, table.concat(state.manifest, "\n")
 end
 
 local function geometry()
@@ -469,7 +642,7 @@ function M.open(args)
       return
     end
   end
-  local files, main, inside = repo_files()
+  local files, main, inside, reused, manifest = repo_files()
   if not files then
     vim.notify(
       "Lazygit not started: " .. vim.fn.strtrans(main or "git could not describe the repository"),
@@ -495,16 +668,27 @@ function M.open(args)
         table.concat(vim.tbl_map(vim.fn.strtrans, inside), ", ")
       )
     or ""
+  local kept = #reused > 0
+      and (" It keeps the git directories of submodules not checked out (%s), whose hooks and settings a submodule update inside lazygit runs."):format(
+        table.concat(vim.tbl_map(vim.fn.strtrans, reused), ", ")
+      )
+    or ""
   local allowed, reason = true, nil
-  if #files > 0 then
+  if #files > 0 or #reused > 0 then
     allowed, reason = trust.approve(
       "lazygit:" .. main,
       files,
       "Repository " .. main,
-      ("has %d git config, hook or lazygit file(s) that make lazygit's git run commands.%s"):format(
-        #files,
-        moving
-      )
+      (
+        #files > 0
+          and ("has %d git config, hook or lazygit file(s) that make lazygit's git run commands.%s%s"):format(
+            #files,
+            kept,
+            moving
+          )
+        or ("needs a decision.%s%s"):format(kept, moving)
+      ),
+      manifest
     )
   end
   if not allowed then

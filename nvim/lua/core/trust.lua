@@ -473,7 +473,7 @@ function M.allowed_with_parents(dir, names)
   return vim.iter(dirs):all(M.allowed)
 end
 
-function M.approve(key, files, subject, what)
+function M.approve(key, files, subject, what, extra)
   if #vim.api.nvim_list_uis() == 0 then
     return false
   end
@@ -498,6 +498,9 @@ function M.approve(key, files, subject, what)
   local parts = {}
   for _, path in ipairs(files) do
     parts[#parts + 1] = path .. "=" .. content_hash(path)
+  end
+  if extra and extra ~= "" then
+    parts[#parts + 1] = "\0" .. vim.fn.sha256(extra)
   end
   table.sort(parts)
   return decide(key, vim.fn.sha256(table.concat(parts, "\n")), subject, what)

@@ -52,6 +52,30 @@ local function relative(files, root)
   return out
 end
 
+local function with_submodule(t, sparse, name)
+  local sub = repo(t, "subsrc" .. (name or ""))
+  t.write(vim.fs.joinpath(sub, "f.txt"), "x")
+  t.git(sub, "add", "f.txt")
+  t.git(sub, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "s")
+  local root = repo(t, "super" .. (name or ""))
+  t.git(root, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "a")
+  t.git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c")
+  if sparse then
+    t.git(vim.fs.joinpath(root, "a"), "sparse-checkout", "init", "--cone")
+  end
+  return root
+end
+
+local function planted(t, files)
+  local root = repo(t)
+  local head = vim.trim(t.git(root, "hash-object", "-w", "--stdin"))
+  t.git(root, "update-index", "--add", "--cacheinfo", "160000," .. head .. ",a")
+  for name, content in pairs(files) do
+    t.write(vim.fs.joinpath(root, ".git/modules/a", name), content[1], content[2])
+  end
+  return root
+end
+
 return {
   {
     "RULE-018 a repository without command-running files starts lazygit unasked",
@@ -492,6 +516,221 @@ return {
         ".git/modules/dir1/unpop/lazygit.yml",
         "dir1/.lazygit.yml",
       })
+      close_floats()
+    end,
+  },
+  {
+    "RULE-041 an unpopulated submodule's git directory is asked about and again after a change",
+    function(t)
+      local root = planted(t, {
+        HEAD = { "ref: refs/heads/main\n" },
+        ["hooks/post-checkout"] = { "#!/bin/sh\n", "755" },
+      })
+      local asked = t.ui(ALLOW)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq({ #started, #asked }, { 1, 1 })
+      t.ok(asked[1]:find(".git/modules/a", 1, true), asked[1])
+      close_floats()
+      lg.open()
+      t.eq({ #started, #asked }, { 2, 1 })
+      close_floats()
+      t.write(vim.fs.joinpath(root, ".git/modules/a/hooks/post-checkout"), "#!/bin/sh\nid\n", "755")
+      lg.open()
+      t.eq({ #started, #asked }, { 3, 2 })
+      close_floats()
+      t.write(
+        vim.fs.joinpath(root, ".git/modules/a/modules/x/y/hooks/post-merge"),
+        "#!/bin/sh\n",
+        "755"
+      )
+      lg.open()
+      t.eq({ #started, #asked }, { 4, 3 })
+      close_floats()
+    end,
+  },
+  {
+    "RULE-041 Deny on an unpopulated submodule's git directory keeps lazygit closed",
+    function(t)
+      planted(t, { HEAD = { "ref: refs/heads/main\n" } })
+      local asked = t.ui(DENY)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq({ #started, #asked }, { 0, 1 })
+    end,
+  },
+  {
+    "RULE-041 an unpopulated submodule's git directory git could be pointed elsewhere from refuses",
+    function(t)
+      local cases = {
+        { commondir = { "../../../evil\n" } },
+        { ["x/gitdir"] = { "/tmp\n" } },
+        { ["config.lock"] = { "" } },
+        { config = { '[includeIf "gitdir:/"]\n\tpath = x\n' } },
+        { config = { "[include]\n\tpath = ../../../outside\n" } },
+        { config = { "[core]\n\thooksPath = h\n" } },
+        { config = { "[core]\n\tworktree = ../../hooks\n" } },
+        { ["modules/n/config.worktree"] = { "[core]\n\tworktree = /tmp\n" } },
+        { config = { "[core]\n\tworktree = ../../../a\n\tworktree = ../../hooks\n" } },
+      }
+      for i, case in ipairs(cases) do
+        case.HEAD = { "ref: refs/heads/main\n" }
+        planted(t, case)
+        local asked = t.ui(ALLOW)
+        local lg, started = lazygit(t)
+        lg.open()
+        t.eq({ #started, #asked }, { 0, 0 }, i .. vim.inspect(t.notes()))
+        vim.fn.delete(vim.fs.joinpath(vim.fn.getcwd(), ".git/modules"), "rf")
+      end
+      local root = planted(t, { HEAD = { "ref: refs/heads/main\n" } })
+      vim.uv.fs_symlink("/tmp", vim.fs.joinpath(root, ".git/modules/a/hooks"))
+      local asked = t.ui(ALLOW)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq({ #started, #asked }, { 0, 0 })
+      t.ok(t.noted("link or a special file"), vim.inspect(t.notes()))
+    end,
+  },
+  {
+    "RULE-041 a deinitialized submodule, sparse or not, is asked about once and starts",
+    function(t)
+      for _, sparse in ipairs({ false, true }) do
+        local root = with_submodule(t, sparse, tostring(sparse))
+        t.git(root, "submodule", "deinit", "-q", "-f", "a")
+        local asked = t.ui(ALLOW)
+        local lg, started = lazygit(t)
+        lg.open()
+        t.eq({ #started, #asked }, { 1, 1 }, vim.inspect(t.notes()))
+        close_floats()
+        lg.open()
+        t.eq({ #started, #asked }, { 2, 1 })
+        close_floats()
+      end
+    end,
+  },
+  {
+    "RULE-041 a linked worktree's own modules are asked about, the main worktree's are not",
+    function(t)
+      local root = with_submodule(t, false, "wt")
+      local wt = vim.fs.joinpath(vim.fs.dirname(root), "linked")
+      t.git(root, "worktree", "add", "-q", wt)
+      vim.fn.chdir(wt)
+      local asked = t.ui(ALLOW)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq({ #started, #asked }, { 1, 0 }, vim.inspect(t.notes()))
+      close_floats()
+      local git_dir = vim.fs.joinpath(root, ".git/worktrees/linked/modules/a")
+      t.write(vim.fs.joinpath(git_dir, "HEAD"), "ref: refs/heads/main\n")
+      t.write(vim.fs.joinpath(git_dir, "hooks/post-checkout"), "#!/bin/sh\n", "755")
+      lg.open()
+      t.eq({ #started, #asked }, { 2, 1 }, vim.inspect(t.notes()))
+      t.ok(asked[1]:find("worktrees/linked/modules/a", 1, true), asked[1])
+      close_floats()
+    end,
+  },
+  {
+    "RULE-041 modules with no gitlink in the index, or under a populated submodule, are asked about",
+    function(t)
+      local root = repo(t)
+      t.write(vim.fs.joinpath(root, ".git/modules/e/HEAD"), "ref: refs/heads/main\n")
+      local asked = t.ui(ALLOW)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq({ #started, #asked }, { 1, 1 })
+      close_floats()
+      local super = with_submodule(t, false, "rec")
+      t.write(vim.fs.joinpath(super, ".git/modules/a/modules/n/HEAD"), "ref: refs/heads/main\n")
+      lg.open()
+      t.eq({ #started, #asked }, { 2, 2 })
+      t.ok(asked[2]:find(".git/modules/a/modules/n", 1, true), asked[2])
+      close_floats()
+    end,
+  },
+  {
+    "RULE-041 loose objects and packs neither count toward trust.max_files nor re-ask",
+    function(t)
+      local root = planted(t, { HEAD = { "ref: refs/heads/main\n" } })
+      local objects = vim.fs.joinpath(root, ".git/modules/a/objects")
+      for i = 0, 1199 do
+        local id = ("%040x"):format(i * 7919)
+        t.write(vim.fs.joinpath(objects, id:sub(1, 2), id:sub(3)), "")
+      end
+      t.write(vim.fs.joinpath(objects, "pack/pack-" .. ("1"):rep(40) .. ".pack"), "")
+      local asked = t.ui(ALLOW)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq({ #started, #asked }, { 1, 1 }, vim.inspect(t.notes()))
+      close_floats()
+      t.write(vim.fs.joinpath(objects, "ff", ("e"):rep(38)), "")
+      lg.open()
+      t.eq({ #started, #asked }, { 2, 1 })
+      close_floats()
+      vim.uv.fs_symlink("/tmp", vim.fs.joinpath(objects, "fe"))
+      lg.open()
+      t.eq({ #started, #asked }, { 2, 1 })
+      t.ok(t.noted("link or a special file"), vim.inspect(t.notes()))
+    end,
+  },
+  {
+    "RULE-041 a populated submodule whose git directory borrows another's refuses",
+    function(t)
+      local root = with_submodule(t, false, "borrow")
+      local modules = vim.fs.joinpath(root, ".git/modules")
+      vim.uv.fs_rename(vim.fs.joinpath(modules, "a"), vim.fs.joinpath(modules, "x"))
+      local w = vim.fs.joinpath(modules, "w")
+      vim.fn.mkdir(w, "p")
+      for _, name in ipairs({ "HEAD", "index" }) do
+        vim.uv.fs_rename(vim.fs.joinpath(modules, "x", name), vim.fs.joinpath(w, name))
+      end
+      t.write(vim.fs.joinpath(w, "commondir"), "../x\n")
+      t.write(vim.fs.joinpath(root, "a/.git"), "gitdir: ../.git/modules/w\n")
+      t.write(vim.fs.joinpath(modules, "x/hooks/y/HEAD"), "ref: refs/heads/main\n")
+      t.write(vim.fs.joinpath(modules, "x/hooks/y/hooks/post-checkout"), "#!/bin/sh\n", "755")
+      local asked = t.ui(ALLOW)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq({ #started, #asked }, { 0, 0 }, vim.inspect(t.notes()))
+    end,
+  },
+  {
+    "RULE-018 a populated submodule named like an object directory asks nothing",
+    function(t)
+      local sub = repo(t, "objsrc")
+      t.write(vim.fs.joinpath(sub, "f.txt"), "x")
+      t.git(sub, "add", "f.txt")
+      t.git(sub, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "s")
+      local root = repo(t, "objsuper")
+      t.git(
+        root,
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        "-q",
+        "--name",
+        "objects/cd",
+        sub,
+        "c"
+      )
+      t.git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c")
+      local asked = t.ui(DENY)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq({ #started, #asked }, { 1, 0 }, vim.inspect(t.notes()))
+      close_floats()
+    end,
+  },
+  {
+    "RULE-018 a populated submodule's git directory beside an empty gitlink asks nothing",
+    function(t)
+      local root = with_submodule(t)
+      local head = vim.trim(t.git(root, "hash-object", "-w", "--stdin"))
+      t.git(root, "update-index", "--add", "--cacheinfo", "160000," .. head .. ",b")
+      local asked = t.ui(DENY)
+      local lg, started = lazygit(t)
+      lg.open()
+      t.eq({ #started, #asked }, { 1, 0 }, vim.inspect(t.notes()))
       close_floats()
     end,
   },
