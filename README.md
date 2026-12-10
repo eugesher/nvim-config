@@ -517,7 +517,13 @@ when "cleaned up".
   key does what `1ZR` does.
 - **`'inccommand'` stays `nosplit`**, which inc-rename's live preview needs, and
   `'sessionoptions'` includes `localoptions`, without which auto-session loses
-  filetype options and buffer-local keymaps on restore.
+  filetype options and buffer-local keymaps on restore. It leaves out
+  `terminal`: a restored `:terminal` reruns its command at once, against
+  whatever the project holds by then and before the trust check asks again,
+  so terminals are not part of a session. A session saved before still holds
+  its terminals and reruns them on its next restore; delete it from
+  `stdpath("state")/sessions` (`:AutoSession delete`) or let it be saved once
+  without a terminal.
 - **`'timeoutlen'` is 400 ms**, and which-key opens after 200 ms, before an
   ambiguous key times out. TODO jumps are `]td` / `[td` because `]t` / `[t`
   belong to neotest.
@@ -633,7 +639,16 @@ when "cleaned up".
   autocmd, and `BufWritePre` for `:w {name}`, turns it off for those
   buffers, also after `:saveas` or `:file` to such a name, and back on when a
   buffer is renamed away (a copy written under another name leaves it off);
-  an undo file written before stays until deleted.
+  an undo file written before stays until deleted. A session that opened,
+  wrote or `:read` such a file writes no registers, macros, command, search,
+  input or expression history and no upper-case global variables to the
+  ShaDa file under `stdpath("state")/shada` on exit ('shada' loses `!` and
+  gets `<0`, `:0`, `/0`, `@0`; the histories are emptied), and the registers,
+  histories and upper-case globals the file held from earlier sessions are
+  dropped with them;
+  marks, the jump list, the old-files list and the buffer list stay. Output
+  of `:read !cmd` or a terminal is not covered, and a `:wshada` run before,
+  followed by a crash, keeps what it wrote.
 
 ### LSP
 

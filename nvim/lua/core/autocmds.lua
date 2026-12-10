@@ -20,6 +20,8 @@ local function holds_secrets(name)
   end)
 end
 
+local touched_secrets = false
+
 autocmd({ "BufReadPre", "BufNewFile", "BufFilePost", "BufWritePre" }, {
   group = augroup("no_undo_files"),
   desc = "Keep no undo history on disk for files that hold secrets",
@@ -27,6 +29,7 @@ autocmd({ "BufReadPre", "BufNewFile", "BufFilePost", "BufWritePre" }, {
     local name = event.event == "BufWritePre" and event.match
       or vim.api.nvim_buf_get_name(event.buf)
     if holds_secrets(name) then
+      touched_secrets = true
       vim.b[event.buf].no_undo_file = true
       vim.bo[event.buf].undofile = false
     elseif
@@ -35,6 +38,33 @@ autocmd({ "BufReadPre", "BufNewFile", "BufFilePost", "BufWritePre" }, {
     then
       vim.b[event.buf].no_undo_file = nil
       vim.bo[event.buf].undofile = vim.go.undofile
+    end
+  end,
+})
+
+autocmd("FileReadPre", {
+  group = augroup("no_undo_read"),
+  desc = "Note a file that holds secrets read into another buffer",
+  callback = function(event)
+    if holds_secrets(event.match) then
+      touched_secrets = true
+    end
+  end,
+})
+
+autocmd("VimLeavePre", {
+  group = augroup("no_undo_shada"),
+  desc = "Write no registers or histories after a file that holds secrets",
+  callback = function()
+    if not touched_secrets or vim.o.shada == "" then
+      return
+    end
+    local items = vim.tbl_filter(function(item)
+      return not item:find('^[<":/@!]')
+    end, vim.split(vim.o.shada, ",", { plain = true }))
+    vim.o.shada = table.concat(vim.list_extend(items, { "<0", ":0", "/0", "@0" }), ",")
+    for _, kind in ipairs({ ":", "/", "@", "=" }) do
+      vim.fn.histdel(kind)
     end
   end,
 })

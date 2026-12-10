@@ -430,6 +430,93 @@ return {
     end,
   },
   {
+    "RULE-020 a session that opened a file holding secrets writes no registers or histories",
+    function(t)
+      local shada_option = vim.o.shada
+      package.loaded["core.autocmds"] = nil
+      require("core.autocmds")
+      local dir = t.project("shada")
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, ".env")))
+      vim.api.nvim_buf_set_lines(0, 0, -1, false, { "TOKEN=YANKED", "OLD_SECRET" })
+      vim.cmd('normal! yy"ayy')
+      vim.api.nvim_feedkeys("/OLD_SECRET\r", "xt", false)
+      vim.api.nvim_feedkeys(":exe '%s/OLD_SECRET/NEW_SECRET/e'\r", "xt", false)
+      vim.api.nvim_feedkeys("qqiMACRO_SECRET\27q", "xt", false)
+      vim.api.nvim_feedkeys(':let @x = "LET_SECRET"\r', "xt", false)
+      vim.api.nvim_feedkeys(":call input('> ')\rINPUT_SECRET\r", "xt", false)
+      vim.api.nvim_feedkeys('i\18="EXPR_SECRET"\r\27', "xt", false)
+      vim.g.GLOBAL_SECRET = "GLOBAL_VALUE"
+      vim.api.nvim_exec_autocmds("VimLeavePre", {})
+      local shada = t.path("main.shada")
+      vim.cmd("wshada! " .. vim.fn.fnameescape(shada))
+      local written = vim.fn.readblob(shada)
+      for _, secret in ipairs({
+        "TOKEN=YANKED",
+        "OLD_SECRET",
+        "NEW_SECRET",
+        "MACRO_SECRET",
+        "LET_SECRET",
+        "INPUT_SECRET",
+        "EXPR_SECRET",
+        "GLOBAL_VALUE",
+      }) do
+        t.ok(not written:find(secret, 1, true), secret)
+      end
+      vim.cmd("silent! %bwipeout!")
+      vim.g.GLOBAL_SECRET = nil
+      vim.o.shada = shada_option
+    end,
+  },
+  {
+    "RULE-020 reading a file that holds secrets into another buffer counts too",
+    function(t)
+      local shada_option = vim.o.shada
+      package.loaded["core.autocmds"] = nil
+      require("core.autocmds")
+      local dir = t.project("shada3", { [".env"] = "READ_SECRET=1\n" })
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, "plain.ts")))
+      vim.cmd("read " .. vim.fn.fnameescape(vim.fs.joinpath(dir, ".env")))
+      vim.cmd('normal! G"ryy')
+      vim.api.nvim_exec_autocmds("VimLeavePre", {})
+      local shada = t.path("main.shada")
+      vim.cmd("wshada! " .. vim.fn.fnameescape(shada))
+      t.ok(not vim.fn.readblob(shada):find("READ_SECRET", 1, true), "read text kept")
+      vim.cmd("silent! %bwipeout!")
+      vim.o.shada = shada_option
+    end,
+  },
+  {
+    "RULE-020 a session without such a file keeps its registers and histories",
+    function(t)
+      local shada_option = vim.o.shada
+      package.loaded["core.autocmds"] = nil
+      require("core.autocmds")
+      local dir = t.project("shada2")
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, "plain.ts")))
+      vim.api.nvim_buf_set_lines(0, 0, -1, false, { "KEEP_PLAIN" })
+      vim.cmd('normal! "byy')
+      vim.api.nvim_feedkeys("/KEEP_PLAIN\r", "xt", false)
+      vim.api.nvim_exec_autocmds("VimLeavePre", {})
+      local shada = t.path("main.shada")
+      vim.cmd("wshada! " .. vim.fn.fnameescape(shada))
+      local written = vim.fn.readblob(shada)
+      t.eq(vim.o.shada, shada_option)
+      t.ok(select(2, written:gsub("KEEP_PLAIN", "")) >= 2, "register and search kept")
+      vim.cmd("silent! %bwipeout!")
+    end,
+  },
+  {
+    "RULE-020 a saved session holds no terminal buffer",
+    function(t)
+      require("core.options")
+      vim.cmd.terminal("true")
+      local session = t.path("session.vim")
+      vim.cmd("mksession! " .. vim.fn.fnameescape(session))
+      t.ok(not vim.fn.readblob(session):find("term://", 1, true), "term:// in the session")
+      vim.cmd("silent! %bwipeout!")
+    end,
+  },
+  {
     "RULE-025 :CoverageRun shows a folder name escaped",
     function(t)
       local dir = t.project("cov\nfake")

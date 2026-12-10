@@ -221,7 +221,8 @@ These look like mistakes or omissions and are not. Change them only on request.
     seconds); an approval reads at most
     `trust.max_files` files and `trust.max_mb` MB; `git.autoFetch` is off.
     Buffers matching `editor.no_undo_files` (`.env`, keys, private env files)
-    keep no undo file.
+    keep no undo file, and a session that opened one writes no registers or
+    histories to ShaDa; `'sessionoptions'` leaves out `terminal`.
   - `core/env.lua` sets `core.fsmonitor=false` for every git Neovim starts,
     so a repository's `core.fsmonitor` never runs, and auto-session's
     `git_use_branch_name` is a function around `vim.system`, so a directory
