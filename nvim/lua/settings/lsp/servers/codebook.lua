@@ -92,7 +92,9 @@ local function pin_root(root)
   local pin = { path = vim.uv.cwd(), stat = vim.uv.fs_stat(".") }
   if not vim.uv.chdir(cwd) or not same_file(vim.uv.fs_stat("."), before) then
     vim.notify(
-      ("codebook: the working directory %s changed while the project root was checked"):format(cwd),
+      ("codebook: the working directory %s changed while the project root was checked"):format(
+        vim.fn.strtrans(cwd)
+      ),
       vim.log.levels.ERROR
     )
   end
@@ -133,13 +135,13 @@ local function writable_dictionary(client)
         client.root_dir,
         refusals[client.id] or "codebook stopped"
       )
-    vim.notify("codebook: words not added, " .. reason, vim.log.levels.WARN)
+    vim.notify("codebook: words not added, " .. vim.fn.strtrans(reason), vim.log.levels.WARN)
     return false
   end
   if not same_file(vim.uv.fs_stat(client.root_dir), pinned.stat) then
     vim.notify(
       ("codebook: words not added, %s is no longer the folder that was checked"):format(
-        client.root_dir
+        vim.fn.strtrans(client.root_dir)
       ),
       vim.log.levels.WARN
     )
@@ -151,7 +153,7 @@ local function writable_dictionary(client)
     local stat = vim.uv.fs_lstat(dir)
     if stat and stat.type == "link" then
       vim.notify(
-        ("codebook: words not added, %s is a symbolic link"):format(dir),
+        ("codebook: words not added, %s is a symbolic link"):format(vim.fn.strtrans(dir)),
         vim.log.levels.WARN
       )
       return false
@@ -324,8 +326,8 @@ local function in_folder(root, pinned, parts, create, action, missing)
   if not vim.uv.chdir(cwd) or not same_file(vim.uv.fs_stat("."), before) then
     vim.notify(
       ("codebook: the working directory %s changed while the dictionary was written, now %s"):format(
-        cwd,
-        vim.uv.cwd() or "?"
+        vim.fn.strtrans(cwd),
+        vim.fn.strtrans(vim.uv.cwd() or "?")
       ),
       vim.log.levels.ERROR
     )
@@ -613,7 +615,7 @@ function M.rewrite_dictionary()
   local readable, original, original_stat = read_dictionary(client, path)
   if not readable or words_array(original or "") == false then
     vim.notify(
-      ("codebook: %s is not a dictionary this key can rewrite"):format(path),
+      ("codebook: %s is not a dictionary this key can rewrite"):format(vim.fn.strtrans(path)),
       vim.log.levels.WARN
     )
     return
@@ -633,7 +635,7 @@ function M.rewrite_dictionary()
   if not ok or not current then
     finished()
     vim.notify(
-      ("codebook: %s changed or cannot be written, left alone"):format(path),
+      ("codebook: %s changed or cannot be written, left alone"):format(vim.fn.strtrans(path)),
       vim.log.levels.WARN
     )
     return
@@ -641,8 +643,8 @@ function M.rewrite_dictionary()
   local function changed()
     vim.notify(
       ("codebook: %s changed or cannot be written during the rewrite%s"):format(
-        path,
-        copy and ", the old dictionary is in " .. copy or ""
+        vim.fn.strtrans(path),
+        copy and ", the old dictionary is in " .. vim.fn.strtrans(copy) or ""
       ),
       vim.log.levels.WARN
     )

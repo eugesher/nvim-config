@@ -387,7 +387,16 @@ return {
       require("core.autocmds")
       local dir = t.project("secrets")
       vim.o.undofile = true
-      for _, name in ipairs({ ".env", ".ENV", "prod.env", "http-client.private.env.json", "id_rsa" }) do
+      for _, name in ipairs({
+        ".env",
+        ".ENV",
+        "prod.env",
+        "http-client.private.env.json",
+        "id_rsa",
+        "id_dsa",
+        "credentials",
+        "secrets.yaml",
+      }) do
         vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, name)))
         t.eq(vim.bo.undofile, false, name)
       end
@@ -397,6 +406,9 @@ return {
       t.eq(vim.bo.undofile, false, ":saveas .env")
       vim.cmd("silent file " .. vim.fn.fnameescape(vim.fs.joinpath(dir, "b.ts")))
       t.eq(vim.bo.undofile, true, ":file b.ts")
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, ".env")))
+      vim.cmd("silent write " .. vim.fn.fnameescape(vim.fs.joinpath(dir, "copy.txt")))
+      t.eq(vim.bo.undofile, false, ":write copy.txt from a .env buffer")
       vim.cmd.enew()
       vim.cmd("silent write " .. vim.fn.fnameescape(vim.fs.joinpath(dir, "x.env")))
       t.eq(vim.bo.undofile, false, ":write x.env from an unnamed buffer")
@@ -405,6 +417,16 @@ return {
       t.eq(vim.bo.undofile, true, "an empty list")
       vim.cmd("silent! %bwipeout!")
       vim.o.undofile = false
+    end,
+  },
+  {
+    "RULE-025 :CoverageRun shows a folder name escaped",
+    function(t)
+      local dir = t.project("cov\nfake")
+      vim.fn.chdir(dir)
+      require("settings.test.coverage").init()
+      vim.cmd("CoverageRun")
+      t.ok(t.noted("no package%.json in .*cov%^@fake"), vim.inspect(t.notes()))
     end,
   },
 }

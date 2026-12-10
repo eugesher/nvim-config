@@ -629,7 +629,8 @@ when "cleaned up".
   `stdpath("state")/undo`. A `BufReadPre` / `BufNewFile` / `BufFilePost`
   autocmd, and `BufWritePre` for `:w {name}`, turns it off for those
   buffers, also after `:saveas` or `:file` to such a name, and back on when a
-  buffer is renamed away; an undo file written before stays until deleted.
+  buffer is renamed away (a copy written under another name leaves it off);
+  an undo file written before stays until deleted.
 
 ### LSP
 

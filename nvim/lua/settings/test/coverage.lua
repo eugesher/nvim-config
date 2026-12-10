@@ -75,7 +75,9 @@ function M.init()
     local cwd = vim.fn.getcwd()
     if not vim.uv.fs_stat(vim.fs.joinpath(cwd, "package.json")) then
       vim.notify(
-        ("coverage: no package.json in %s — run :CoverageRun from the project root"):format(cwd),
+        ("coverage: no package.json in %s — run :CoverageRun from the project root"):format(
+          vim.fn.strtrans(cwd)
+        ),
         vim.log.levels.WARN
       )
       return
@@ -131,7 +133,7 @@ function M.init()
         if vim.fn.getcwd() ~= cwd then
           vim.notify(
             ("coverage: the working directory changed; :Coverage in %s shows the report"):format(
-              cwd
+              vim.fn.strtrans(cwd)
             ),
             vim.log.levels.WARN
           )
