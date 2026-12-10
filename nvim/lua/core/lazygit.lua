@@ -57,12 +57,17 @@ local function config_files()
   return files
 end
 
-local function git_output(args)
-  local ok, job = pcall(vim.system, vim.list_extend({ "git" }, args), { text = true })
+local function git_output(args, opts)
+  opts = opts or {}
+  local ok, job = pcall(
+    vim.system,
+    vim.list_extend({ "git" }, args),
+    { text = true, env = opts.env, clear_env = opts.env ~= nil }
+  )
   if not ok then
     return nil, nil
   end
-  local result = job:wait(2000)
+  local result = job:wait(opts.timeout or 2000)
   return result.code == 0 and result.stdout or nil, result.code
 end
 
@@ -150,42 +155,75 @@ local function real_path(path)
   return done
 end
 
-local function repo_files()
-  local common, code = git_output({ "rev-parse", "--path-format=absolute", "--git-common-dir" })
-  if code == 128 then
-    return {}
+local MAX_DEPTH = 8
+
+local function in_work_tree(path, top)
+  local prefix = top == "/" and top or top .. "/"
+  if not vim.startswith(path, prefix) then
+    return false
   end
-  if not common then
+  local inside = path:sub(#prefix + 1)
+  return inside ~= ".git" and not inside:find("^%.git/")
+end
+
+local REPOSITORY_ENV = {
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_COMMON_DIR",
+  "GIT_DIR",
+  "GIT_GRAFT_FILE",
+  "GIT_IMPLICIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_NO_REPLACE_OBJECTS",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_PREFIX",
+  "GIT_REPLACE_REF_BASE",
+  "GIT_SHALLOW_FILE",
+  "GIT_WORK_TREE",
+}
+
+local function submodule_env()
+  local env = vim.fn.environ()
+  for _, name in ipairs(REPOSITORY_ENV) do
+    env[name] = nil
+  end
+  return env
+end
+
+local function resolve_setting(value, base)
+  if value:find("^~/") then
+    return vim.fs.joinpath(vim.uv.os_homedir(), value:sub(3))
+  end
+  if value:find("^~") or value:find("^%%%(prefix%)/") then
     return nil
   end
-  common = common:gsub("\n$", "")
-  local worktrees = git_output({ "worktree", "list", "--porcelain", "-z" })
-  local main = worktrees and worktrees:match("^worktree ([^%z]+)%z")
-  local top = git_output({ "rev-parse", "--show-toplevel" })
-  top = top and top:gsub("\n$", "") or common
-  local listing = git_output({
-    "-C",
-    top,
-    "config",
-    "--includes",
-    "--show-scope",
-    "--show-origin",
-    "-z",
-    "--list",
-  })
-  local hooks = git_output({ "rev-parse", "--path-format=absolute", "--git-path", "hooks" })
-  if
-    common:find("\n", 1, true)
-    or not common:find("^/")
-    or not main
-    or not listing
-    or not hooks
-  then
-    return nil
+  return value:find("^/") and value or vim.fs.joinpath(base, value)
+end
+
+local function scan(dir, files, moving, depth)
+  if depth > MAX_DEPTH then
+    return ("submodules nest deeper than %d levels"):format(MAX_DEPTH)
   end
-  local files = { vim.fs.joinpath(common, "lazygit.yml") }
-  for dir in vim.fs.parents(main) do
-    files[#files + 1] = vim.fs.joinpath(dir, ".lazygit.yml")
+  local env = depth > 0 and submodule_env() or nil
+  local function git(args, timeout)
+    return git_output(vim.list_extend({ "-C", dir }, args), { env = env, timeout = timeout })
+  end
+  local listing = git({ "config", "--includes", "--show-scope", "--show-origin", "-z", "--list" })
+  local hooks = git({ "rev-parse", "--path-format=absolute", "--git-path", "hooks" })
+  local index = git({ "ls-files", "--stage", "-z" }, 10000)
+  local top = real_path(dir)
+  if not listing or not hooks or not index or not top then
+    return "git could not describe " .. dir
+  end
+  local base = vim.fs.normalize(dir, { expand_env = false })
+  local function note(path)
+    if not moving or not path then
+      return
+    end
+    for _, form in ipairs({ vim.fs.normalize(path, { expand_env = false }), real_path(path) }) do
+      if in_work_tree(form, top) or in_work_tree(form, base) then
+        moving[form] = true
+      end
+    end
   end
   local origins, risky = {}, false
   local fields = vim.split(listing, "\0", { plain = true })
@@ -194,18 +232,25 @@ local function repo_files()
     if scope == "local" or scope == "worktree" then
       local path = origin:match("^file:(.+)$")
       if not path then
-        return nil
+        return "git could not describe " .. dir
       end
-      local key = entry:match("^[^\n]*"):lower()
+      local key, value = entry:match("^([^\n]*)\n?(.*)$")
+      key = key:lower()
       if key:find("^includeif%.") then
-        return nil, ("%s has a conditional include (%s)"):format(path, key)
+        return ("%s has a conditional include (%s)"):format(path, key)
       end
-      path = path:find("^/") and path or vim.fs.joinpath(top, path)
+      path = path:find("^/") and path or vim.fs.joinpath(dir, path)
       local real = real_path(path)
       if not real then
-        return nil
+        return path .. " cannot be resolved"
       end
       origins[real] = true
+      note(path)
+      if key == "include.path" then
+        note(resolve_setting(value, vim.fs.dirname(path)))
+      elseif key == "core.hookspath" then
+        note(resolve_setting(value, dir))
+      end
       risky = risky or runs_commands(key)
     end
   end
@@ -213,6 +258,7 @@ local function repo_files()
     vim.list_extend(files, vim.tbl_keys(origins))
   end
   hooks = hooks:gsub("\n$", "")
+  note(hooks)
   if vim.uv.fs_stat(hooks) then
     for name in vim.fs.dir(hooks) do
       local path = vim.fs.joinpath(hooks, name)
@@ -221,9 +267,52 @@ local function repo_files()
       end
     end
   end
+  local seen = {}
+  for record in vim.gsplit(index, "\0", { plain = true }) do
+    local link = record:match("^160000 %x+ %d+\t(.+)$")
+    local sub = link and not seen[link] and vim.fs.joinpath(dir, link)
+    if sub and vim.uv.fs_lstat(vim.fs.joinpath(sub, ".git")) then
+      seen[link] = true
+      local refused = scan(sub, files, moving, depth + 1)
+      if refused then
+        return refused
+      end
+    end
+  end
+end
+
+local function repo_files()
+  local common, code = git_output({ "rev-parse", "--path-format=absolute", "--git-common-dir" })
+  if code == 128 then
+    return {}, nil, {}
+  end
+  if not common then
+    return nil
+  end
+  common = common:gsub("\n$", "")
+  local worktrees = git_output({ "worktree", "list", "--porcelain", "-z" })
+  local main = worktrees and worktrees:match("^worktree ([^%z]+)%z")
+  local tree = git_output({ "rev-parse", "--show-toplevel" })
+  local top = tree and tree:gsub("\n$", "") or common
+  if common:find("\n", 1, true) or not common:find("^/") or not main then
+    return nil
+  end
+  local files = { vim.fs.joinpath(common, "lazygit.yml") }
+  for dir in vim.fs.parents(main) do
+    files[#files + 1] = vim.fs.joinpath(dir, ".lazygit.yml")
+  end
+  local moving = tree and {} or nil
+  local refused = scan(top, files, moving, 0)
+  if refused then
+    return nil, refused
+  end
+  local inside = vim.tbl_keys(moving or {})
+  table.sort(inside)
   return vim.tbl_filter(function(file)
     return vim.uv.fs_lstat(file) ~= nil
-  end, files), main
+  end, files),
+    main,
+    inside
 end
 
 local function geometry()
@@ -251,7 +340,7 @@ function M.open(args)
       return
     end
   end
-  local files, main = repo_files()
+  local files, main, inside = repo_files()
   if not files then
     vim.notify(
       "Lazygit not started: " .. (main or "git could not describe the repository"),
@@ -270,14 +359,20 @@ function M.open(args)
       return
     end
   end
+  local moving = #inside > 0
+      and (" Its work tree holds hooks or git configs (%s): a branch switched inside lazygit replaces them unasked."):format(
+        table.concat(inside, ", ")
+      )
+    or ""
   if
     #files > 0
     and not trust.approve(
       "lazygit:" .. main,
       files,
       "Repository " .. main,
-      ("has %d git config, hook or lazygit file(s) that make lazygit's git run commands."):format(
-        #files
+      ("has %d git config, hook or lazygit file(s) that make lazygit's git run commands.%s"):format(
+        #files,
+        moving
       )
     )
   then
@@ -286,6 +381,9 @@ function M.open(args)
       vim.log.levels.WARN
     )
     return
+  end
+  if #inside > 0 then
+    vim.notify("lazygit:" .. moving, vim.log.levels.WARN)
   end
   local previous = vim.api.nvim_get_current_win()
   local buf = vim.api.nvim_create_buf(false, true)

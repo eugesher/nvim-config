@@ -982,15 +982,25 @@ when "cleaned up".
     (`onbranch:` changes inside lazygit);
   - every executable hook in the hooks directory git uses
     (`rev-parse --git-path hooks`, which follows `core.hooksPath`), `.sample`
-    files aside.
+    files aside;
+  - the same settings files and hooks of every populated submodule (a gitlink
+    in the index whose folder holds a `.git`), since lazygit's `git status`
+    runs git in each of them; deeper than eight levels, lazygit does not start.
 
   Each must be a regular file of at most 64 MB, and the whole set goes through
   the same Allow / Deny / Ignore prompt as a project root, keyed
   `lazygit:<main worktree>` in `trust.json`: one question per repository, asked
   again when any of those files changes, and `:ProjectTrust` lists, forgets
   and denies it. When git cannot describe the repository, lazygit does not
-  start. A repository opened from lazygit's own repository menu skips the
-  check, and so do the scripts a hook manager's stubs call (husky, lefthook):
+  start. The answer covers those files as they are when lazygit starts: when
+  the hooks directory, a settings file or an include target lies in the work
+  tree, as written or as resolved, even missing or a link out of it
+  (`core.hooksPath=.githooks`, `include.path=../shared.cfg`), a branch
+  switched inside lazygit replaces it with that branch's version unasked, so
+  the prompt names those paths and every start warns about them (submodules
+  included; a bare repository has no work tree). A repository
+  opened from lazygit's own repository menu skips the check, and so do the
+  scripts a hook manager's stubs call (husky, lefthook):
   the stubs are in the set, the tracked scripts behind them are not. A second
   `<leader>gg` while the
   float is open goes back to it instead of starting another lazygit. The float
@@ -1271,8 +1281,12 @@ when "cleaned up".
     `kulala.ui`, whose `open`, `open_all` and `replay` are wrapped before setup:
     they run only after the directory of the current `.http` file (the working
     directory for the scratchpad) is allowed under its own key, `kulala:<dir>`.
-    That answer's fingerprint covers every `.http` and `.rest` file in the
-    directory, symbolic links included, and its `http-client.env.json`, so a
+    A file buffer whose name is not an absolute path (`foo://a/../x.http`,
+    reached with `gf`) runs nothing, since kulala would resolve it to another
+    folder; `kulala://scratchpad` is the exception, unless the working
+    directory holds a `kulala:` entry. That answer's fingerprint covers every
+    `.http` and `.rest` file in the directory, symbolic links included, and
+    its `http-client.env.json`, so a
     changed file asks again. A script a request loads from another file is not
     covered, nor are two actions that send a request without running a script:
     the GraphQL schema download and the Run of the OpenAPI panel, which go to

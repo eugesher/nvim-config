@@ -349,4 +349,36 @@ return {
       t.eq(codebook.config.root_markers, {})
     end,
   },
+  {
+    "RULE-020 kulala refuses a .http buffer named like a URL",
+    function(t)
+      local root = t.project("http", { ["api.http"] = "GET http://localhost\n" })
+      vim.fn.chdir(root)
+      local asked = t.ui(1)
+      local ran = 0
+      package.loaded["kulala.ui"] = {
+        open = function()
+          ran = ran + 1
+        end,
+        open_all = function() end,
+        replay = function() end,
+      }
+      package.loaded.kulala = { setup = function() end }
+      require("settings.http.kulala").config(nil, {})
+      vim.cmd.enew()
+      vim.api.nvim_buf_set_name(0, "foo://a/../../evil/x.http")
+      require("kulala.ui").open()
+      t.eq({ ran, #asked }, { 0, 0 })
+      vim.api.nvim_buf_set_name(0, vim.fs.joinpath(root, "api.http"))
+      require("kulala.ui").open()
+      t.eq({ ran, #asked }, { 1, 1 })
+      vim.cmd.enew()
+      vim.api.nvim_buf_set_name(0, "kulala://scratchpad")
+      require("kulala.ui").open()
+      t.eq({ ran, #asked }, { 2, 1 })
+      vim.fn.mkdir(vim.fs.joinpath(root, "kulala:"), "p")
+      require("kulala.ui").open()
+      t.eq({ ran, #asked }, { 2, 1 })
+    end,
+  },
 }

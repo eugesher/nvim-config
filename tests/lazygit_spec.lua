@@ -324,6 +324,64 @@ return {
     end,
   },
   {
+    "RULE-041 a populated submodule's config joins the set",
+    function(t)
+      local root = repo(t)
+      local sub = vim.fs.joinpath(root, "sub")
+      vim.fn.mkdir(sub, "p")
+      t.git(sub, "init", "-q")
+      t.write(vim.fs.joinpath(sub, "f.txt"), "x")
+      t.git(sub, "add", "f.txt")
+      t.git(sub, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c")
+      t.git(sub, "config", "--local", "filter.x.clean", "cat")
+      t.git(root, "add", "sub")
+      local sets = approval_set(t)
+      lazygit(t).open()
+      t.eq(relative(sets[1].files, root), { "sub/.git/config" })
+    end,
+  },
+  {
+    "RULE-041 hooks kept in the work tree are named in the prompt and warned about",
+    function(t)
+      local root = repo(t)
+      t.write(vim.fs.joinpath(root, ".githooks/post-checkout"), "#!/bin/sh\n", "755")
+      t.git(root, "config", "--local", "core.hooksPath", ".githooks")
+      local asked = t.ui(ALLOW)
+      lazygit(t).open()
+      t.eq(#asked, 1)
+      t.ok(asked[1]:find(vim.fs.joinpath(root, ".githooks"), 1, true), asked[1])
+      t.ok(t.noted("replaces them unasked"), vim.inspect(t.notes()))
+      close_floats()
+    end,
+  },
+  {
+    "RULE-041 work-tree hooks and configs are warned about when missing or linked out",
+    function(t)
+      local outside = t.project("outside", { ["hooks/post-checkout"] = "", ["x.cfg"] = "" })
+      local cases = {
+        { "core.hooksPath", ".githooks" },
+        { "core.hooksPath", "hl", link = { "hl", vim.fs.joinpath(outside, "hooks") } },
+        {
+          "include.path",
+          "../shared.cfg",
+          link = { "shared.cfg", vim.fs.joinpath(outside, "x.cfg") },
+        },
+      }
+      for n, case in ipairs(cases) do
+        local root = repo(t, "moving" .. n)
+        if case.link then
+          vim.uv.fs_symlink(case.link[2], vim.fs.joinpath(root, case.link[1]))
+        end
+        t.git(root, "config", "--local", case[1], case[2])
+        local asked = t.ui(ALLOW)
+        lazygit(t).open()
+        t.eq(#asked, 1)
+        t.ok(asked[1]:find("replaces them unasked", 1, true), case[2] .. ": " .. asked[1])
+        close_floats()
+      end
+    end,
+  },
+  {
     "RULE-041 Q13 pinned: the repository's own .lazygit.yml is outside the set",
     function(t)
       local root = repo(t)

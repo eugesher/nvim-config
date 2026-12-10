@@ -155,6 +155,11 @@ local opts = {
 
 local function allowed()
   local file = vim.api.nvim_buf_get_name(0)
+  if vim.bo.buftype == "" and file ~= "" and not file:find("^/") then
+    if file ~= "kulala://scratchpad" or vim.uv.fs_stat("kulala:") then
+      return false, "this buffer is not a file on disk"
+    end
+  end
   local dir = vim.uv.fs_realpath(file:find("^/") and vim.fs.dirname(file) or vim.fn.getcwd())
   if not dir then
     return false
@@ -181,11 +186,12 @@ function M.config(_, options)
   for _, method in ipairs({ "open", "open_all", "replay" }) do
     local run = ui[method]
     ui[method] = function(...)
-      if allowed() then
+      local ok, reason = allowed()
+      if ok then
         return run(...)
       end
       vim.notify(
-        "kulala: not run, this directory is not trusted (:ProjectTrust)",
+        "kulala: not run, " .. (reason or "this directory is not trusted (:ProjectTrust)"),
         vim.log.levels.WARN
       )
     end
