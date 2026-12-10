@@ -639,7 +639,8 @@ when "cleaned up".
   autocmd, and `BufWritePre` for `:w {name}`, turns it off for those
   buffers, and for a link whose target (followed to the end, dangling or
   not) has such a name, also after `:saveas` or `:file` to such a name or a
-  `:w` to one. It stays off for that buffer until it is wiped out, also
+  `:w` to one; such a buffer also ignores modelines, so the file cannot turn
+  `'undofile'` back on. It stays off for that buffer until it is wiped out, also
   after `:saveas` or `:file` to a harmless name: the undo history still
   holds the secret, and a copy saved that way would write it to the new
   name's undo file. An undo file written before stays until deleted.

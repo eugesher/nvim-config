@@ -448,6 +448,36 @@ return {
     end,
   },
   {
+    "RULE-020 a modeline in a file that holds secrets cannot turn the undo file on",
+    function(t)
+      package.loaded["core.autocmds"] = nil
+      require("core.autocmds")
+      local undodir, modeline = vim.o.undodir, vim.o.modeline
+      vim.o.undofile = true
+      vim.o.modeline = true
+      vim.o.undodir = t.path("undo")
+      vim.fn.mkdir(vim.o.undodir, "p")
+      local dir = t.project("modeline", {
+        [".env"] = "MODELINE_SECRET=1\n# vim: set undofile:\n",
+        ["plain.txt"] = "plain\n# vim: set noundofile:\n",
+      })
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, ".env")))
+      t.eq(vim.bo.undofile, false, "after loading")
+      vim.api.nvim_buf_set_lines(0, 0, 1, false, { "MODELINE_SECRET=2" })
+      vim.cmd("silent noautocmd write")
+      vim.cmd("silent edit!")
+      t.eq(vim.bo.undofile, false, "after :edit!")
+      vim.api.nvim_buf_set_lines(0, 0, 1, false, { "MODELINE_SECRET=3" })
+      vim.cmd("silent noautocmd write")
+      t.eq(vim.fn.readdir(vim.o.undodir), {}, "undo files")
+      vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(dir, "plain.txt")))
+      t.eq(vim.bo.undofile, false, "a modeline in a plain file still applies")
+      vim.cmd("silent! %bwipeout!")
+      vim.o.undodir, vim.o.modeline = undodir, modeline
+      vim.o.undofile = false
+    end,
+  },
+  {
     "RULE-020 a link to a file that holds secrets counts as that file",
     function(t)
       local shada_option = vim.o.shada

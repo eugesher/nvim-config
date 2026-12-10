@@ -36,6 +36,7 @@ autocmd({ "BufReadPre", "BufNewFile", "BufFilePost", "BufWritePre" }, {
       vim.b[event.buf].no_undo_file = true
     end
     if vim.b[event.buf].no_undo_file then
+      vim.bo[event.buf].modeline = false
       vim.bo[event.buf].undofile = false
     end
   end,
