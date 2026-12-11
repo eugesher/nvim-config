@@ -1,27 +1,10 @@
+local user = require("user.settings")
+
 local M = {}
 
 M.lazy = false
 
-local PANELS = {
-  "neo-tree",
-  "oil",
-  "dbui",
-  "dbout",
-  "dap-view",
-  "dap-view-term",
-  "dap-repl",
-  "neotest-summary",
-  "neotest-output-panel",
-  "coverage",
-  "trouble",
-  "aerial",
-  "lazygit",
-  "lazy",
-  "mason",
-  "checkhealth",
-  "help",
-  "qf",
-}
+local PANELS = vim.list_extend({}, user.ui.panels)
 
 local function restore_latest()
   local auto_session = require("auto-session")

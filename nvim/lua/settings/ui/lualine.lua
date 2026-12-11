@@ -1,3 +1,4 @@
+local user = require("user.settings")
 local icons = require("settings.icons")
 local breadcrumbs = require("settings.structure.dropbar")
 
@@ -5,8 +6,9 @@ local M = {}
 
 M.event = "VeryLazy"
 
-local panels =
-  { "neo-tree", "trouble", "dbui", "dap-view", "dap-view-term", "dap-repl", "aerial", "lazygit" }
+local panels = vim.tbl_filter(function(filetype)
+  return not vim.tbl_contains(user.ui.panel_exceptions.lualine, filetype)
+end, user.ui.panels)
 
 local function macro_recording()
   local reg = vim.fn.reg_recording()

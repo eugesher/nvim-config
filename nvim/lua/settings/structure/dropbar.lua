@@ -15,24 +15,7 @@ M.keys = {
   },
 }
 
-local EXCLUDED_FILETYPES = {
-  "neo-tree",
-  "trouble",
-  "dbui",
-  "dbout",
-  "dap-view",
-  "dap-view-term",
-  "dap-repl",
-  "aerial",
-  "aerial-nav",
-  "oil",
-  "lazygit",
-  "help",
-  "qf",
-  "lazy",
-  "mason",
-  "checkhealth",
-}
+local EXCLUDED_FILETYPES = user.ui.panels
 
 local default_enable
 local default_on_click

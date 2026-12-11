@@ -10,7 +10,7 @@ local KEYMAPS = {
 
 local undo = {}
 for _, map in ipairs(KEYMAPS) do
-  vim.keymap.set(map[1], map[2], map[3], { buffer = true, desc = map[4] })
+  vim.keymap.set(map[1], map[2], map[3], { buf = 0, desc = map[4] })
   undo[#undo + 1] = ("silent! %sunmap <buffer> %s"):format(map[1], map[2])
 end
 vim.b.undo_ftplugin = table.concat(vim.list_extend({ vim.b.undo_ftplugin }, undo), "|")

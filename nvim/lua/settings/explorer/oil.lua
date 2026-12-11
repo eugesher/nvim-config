@@ -44,7 +44,12 @@ function M.init()
   })
 end
 
-local ALWAYS_HIDDEN = { [".git"] = true, ["node_modules"] = true }
+local ALWAYS_HIDDEN = {}
+for _, name in ipairs(user.editor.ignored_dirs) do
+  if not vim.tbl_contains(user.editor.ignored_dir_exceptions.oil, name) then
+    ALWAYS_HIDDEN[name] = true
+  end
+end
 
 M.opts = {
   default_file_explorer = false,

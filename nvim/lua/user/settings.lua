@@ -4,6 +4,10 @@ return {
     scrolloff = 8,
     relative_number = false,
     readonly_dirs = { "node_modules" },
+    ignored_dirs = { "node_modules", ".git", "dist", "coverage", ".turbo" },
+    ignored_dir_exceptions = {
+      oil = { "dist", "coverage", ".turbo" },
+    },
     no_undo_files = {
       ".env",
       ".env.*",
@@ -35,6 +39,31 @@ return {
   ui = {
     border = "rounded",
     panel_height = 12,
+    panels = {
+      "neo-tree",
+      "oil",
+      "dbui",
+      "dbout",
+      "dap-view",
+      "dap-view-term",
+      "dap-repl",
+      "neotest-summary",
+      "neotest-output-panel",
+      "coverage",
+      "trouble",
+      "aerial",
+      "aerial-nav",
+      "lazygit",
+      "lazy",
+      "mason",
+      "checkhealth",
+      "help",
+      "qf",
+    },
+    panel_exceptions = {
+      lualine = { "oil", "help", "qf", "lazy", "mason" },
+      whichkey = { "oil", "help", "qf" },
+    },
     nerd_font = true,
     title = "Neovim: %{strtrans(fnamemodify(getcwd(), ':t'))}",
   },
@@ -126,6 +155,17 @@ return {
 
   coverage = {
     command = { "npm", "run", "test:cov" },
+  },
+
+  test = {
+    jest_command = "npx --no jest",
+    vitest_command = "npx --no vitest",
+  },
+
+  debug = {
+    docker_port = 9229,
+    docker_remote_root = "/usr/src/app",
+    nest_script = "start:debug",
   },
 
   database = {

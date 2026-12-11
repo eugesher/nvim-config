@@ -30,7 +30,7 @@ local KEYMAPS = {
 
 local undo = {}
 for _, map in ipairs(KEYMAPS) do
-  vim.keymap.set(map[1], map[2], map[3], { buffer = true, desc = map[4] })
+  vim.keymap.set(map[1], map[2], map[3], { buf = 0, desc = map[4] })
   for _, mode in ipairs(type(map[1]) == "table" and map[1] or { map[1] }) do
     undo[#undo + 1] = ("silent! %sunmap <buffer> %s"):format(mode, map[2])
   end

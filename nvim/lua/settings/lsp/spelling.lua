@@ -101,8 +101,7 @@ end
 
 local function byte_col(bufnr, position, encoding)
   local line = vim.api.nvim_buf_get_lines(bufnr, position.line, position.line + 1, false)[1] or ""
-  local ok, col = pcall(vim.str_byteindex, line, encoding, position.character, false)
-  return ok and col or position.character
+  return project.byte_col(line, position, encoding)
 end
 
 local function reported(bufnr, client, item)
@@ -199,13 +198,14 @@ local function schedule(bufnr, delay)
   if not entry then
     return
   end
-  if entry.timer then
-    entry.timer:stop()
-  end
-  entry.timer = vim.defer_fn(function()
-    entry.timer = nil
-    sync(bufnr)
-  end, delay)
+  entry.timer = entry.timer or assert(vim.uv.new_timer())
+  entry.timer:start(
+    delay,
+    0,
+    vim.schedule_wrap(function()
+      sync(bufnr)
+    end)
+  )
 end
 
 local function augroup(bufnr)
@@ -224,7 +224,7 @@ local function attach(bufnr)
   owners[uri] = bufnr
   vim.api.nvim_create_autocmd({ "TextChanged", "InsertLeave" }, {
     group = vim.api.nvim_create_augroup(augroup(bufnr), { clear = true }),
-    buffer = bufnr,
+    buf = bufnr,
     desc = "Spell-check the path strings codebook skips",
     callback = function()
       schedule(bufnr, 500)
@@ -239,7 +239,7 @@ local function detach(bufnr)
     return
   end
   if entry.timer then
-    entry.timer:stop()
+    entry.timer:close()
   end
   close(bufnr)
   owners[entry.uri] = nil
@@ -268,7 +268,12 @@ function M.handler(err, result, ctx, config)
     end
     return
   end
-  local handled = vim.lsp.handlers["textDocument/publishDiagnostics"](err, result, ctx, config)
+  local handled = require("core.diagnostics").handlers["textDocument/publishDiagnostics"](
+    err,
+    result,
+    ctx,
+    config
+  )
   local bufnr = client and vim.fn.bufnr(vim.uri_to_fname(result.uri))
   if bufnr and bufnr ~= -1 and state[bufnr] and state[bufnr].items then
     show(bufnr, client, state[bufnr].items)
@@ -277,9 +282,7 @@ function M.handler(err, result, ctx, config)
 end
 
 local function line_col(lines, position, encoding)
-  local line = lines[position.line + 1] or ""
-  local ok, col = pcall(vim.str_byteindex, line, encoding, position.character, false)
-  return ok and col or position.character
+  return project.byte_col(lines[position.line + 1] or "", position, encoding)
 end
 
 local function quickfix_item(path, lnum, col, message, word)
@@ -291,13 +294,6 @@ local function quickfix_item(path, lnum, col, message, word)
     type = "N",
     user_data = { word = word },
   }
-end
-
-local function sorted(items)
-  table.sort(items, function(a, b)
-    return a.lnum < b.lnum or (a.lnum == b.lnum and a.col < b.col)
-  end)
-  return items
 end
 
 local function buffer_items(bufnr, client, path)
@@ -318,7 +314,7 @@ local function buffer_items(bufnr, client, path)
         quickfix_item(path, diagnostic.lnum, diagnostic.col, diagnostic.message, word)
     end
   end
-  return sorted(items)
+  return project.sort_items(items)
 end
 
 local function file_parser(lines, filetype)
@@ -391,7 +387,7 @@ local function scan_file(job, file, done)
         end
       end
     end
-    done(sorted(items))
+    done(project.sort_items(items), waiting > 0)
   end
 
   for _, document in ipairs(documents) do

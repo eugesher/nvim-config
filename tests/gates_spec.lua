@@ -68,7 +68,7 @@ end
 
 return {
   {
-    "RULE-015 vtsls takes the workspace TypeScript in an allowed root",
+    "vtsls takes the workspace TypeScript in an allowed root",
     function(t)
       local root = tsserver_project(t)
       t.ui(ALLOW)
@@ -76,7 +76,7 @@ return {
     end,
   },
   {
-    "RULE-015 vtsls keeps its bundled TypeScript when the root is denied",
+    "vtsls keeps its bundled TypeScript when the root is denied",
     function(t)
       local root = tsserver_project(t)
       t.ui(DENY)
@@ -84,7 +84,7 @@ return {
     end,
   },
   {
-    "RULE-015 vtsls keeps its bundled TypeScript without node_modules/typescript",
+    "vtsls keeps its bundled TypeScript without node_modules/typescript",
     function(t)
       local root = t.project("p", { ["package.json"] = "{}" })
       local asked = t.ui(ALLOW)
@@ -94,14 +94,14 @@ return {
     end,
   },
   {
-    "RULE-015 vtsls never takes the workspace TypeScript headless",
+    "vtsls never takes the workspace TypeScript headless",
     function(t)
       local root = tsserver_project(t)
       t.eq(vtsls_init(root), false)
     end,
   },
   {
-    "RULE-016 eslint attaches in an allowed root with its own eslint",
+    "eslint attaches in an allowed root with its own eslint",
     function(t)
       local root = eslint_project(t)
       lspconfig_root(t, root)
@@ -111,7 +111,7 @@ return {
     end,
   },
   {
-    "RULE-016 eslint stays off in a denied root",
+    "eslint stays off in a denied root",
     function(t)
       local root = eslint_project(t)
       lspconfig_root(t, root)
@@ -120,7 +120,7 @@ return {
     end,
   },
   {
-    "RULE-016 eslint stays off without node_modules/eslint/package.json",
+    "eslint stays off without node_modules/eslint/package.json",
     function(t)
       local root = t.project("p", { ["package.json"] = "{}", ["src/a.ts"] = "" })
       lspconfig_root(t, root)
@@ -130,7 +130,7 @@ return {
     end,
   },
   {
-    "RULE-016 eslint needs every parent with an eslint config or package.json",
+    "eslint needs every parent with an eslint config or package.json",
     function(t)
       t.write(t.path("mono/package.json"), "{}")
       local root = eslint_project(t, "mono/apps/api")
@@ -141,7 +141,7 @@ return {
     end,
   },
   {
-    "RULE-016 a changed fingerprint drops validating messages and restarts eslint",
+    "a changed fingerprint drops validating messages and restarts eslint",
     function(t)
       local root = eslint_project(t)
       lspconfig_root(t, root)
@@ -177,7 +177,7 @@ return {
     end,
   },
   {
-    "RULE-017 format on save runs prettier only in an allowed root",
+    "format on save runs prettier only in an allowed root",
     function(t)
       local root = t.project("p", { ["package.json"] = "{}", ["src/a.ts"] = "x" })
       local m = conform(t, { "prettierd", "prettier" })
@@ -192,7 +192,7 @@ return {
     end,
   },
   {
-    "RULE-017 a parent with a prettier config must be allowed too",
+    "a parent with a prettier config must be allowed too",
     function(t)
       t.write(t.path("mono/.prettierrc"), "{}")
       local root = t.project("mono/apps/api", { ["package.json"] = "{}", ["src/a.ts"] = "x" })
@@ -203,7 +203,7 @@ return {
     end,
   },
   {
-    "RULE-017 a buffer without prettier formats without asking",
+    "a buffer without prettier formats without asking",
     function(t)
       local file = t.write(t.path("p/init.lua"), "x")
       local m = conform(t, { "stylua" })
@@ -214,7 +214,7 @@ return {
     end,
   },
   {
-    "RULE-017 prettier without a root is refused, <leader>cf says why",
+    "prettier without a root is refused, <leader>cf says why",
     function(t)
       local file = t.write(t.path("loose/a.ts"), "x")
       local m = conform(t, { "prettier" })
@@ -234,7 +234,7 @@ return {
     end,
   },
   {
-    "RULE-020 kulala-core is used only when its SHA-256 matches the pin",
+    "kulala-core is used only when its SHA-256 matches the pin",
     function(t)
       local core = vim.fs.joinpath(vim.fn.stdpath("data"), "kulala.nvim", "bin", "kulala-core")
       t.write(core, "binary", "755")
@@ -251,14 +251,14 @@ return {
     end,
   },
   {
-    "RULE-020 a missing kulala-core is refused the same way",
+    "a missing kulala-core is refused the same way",
     function(t)
       local path = require("settings.http.kulala").opts().kulala_core.path
       t.ok(path:match("/false$"), path)
     end,
   },
   {
-    "RULE-020 the pin check is cached by stat and survives a reload",
+    "the pin check is cached by stat and survives a reload",
     function(t)
       local core = t.write(t.path("bin/core"), "binary", "755")
       local pin = require("core.pin")
@@ -277,7 +277,7 @@ return {
     end,
   },
   {
-    "RULE-020 kulala requests ask about the .http file's directory",
+    "kulala requests ask about the .http file's directory",
     function(t)
       local dir = t.project("api", { ["a.http"] = "GET x", ["http-client.env.json"] = "{}" })
       local ran = 0
@@ -299,7 +299,7 @@ return {
     end,
   },
   {
-    "RULE-002 every git Neovim starts runs with core.fsmonitor=false",
+    "every git Neovim starts runs with core.fsmonitor=false",
     function(t)
       local root = t.project("p")
       t.git(root, "init", "-q")
@@ -314,7 +314,7 @@ return {
     end,
   },
   {
-    "RULE-002 existing GIT_CONFIG_* entries are kept",
+    "existing GIT_CONFIG_* entries are kept",
     function(t)
       t.setenv("GIT_CONFIG_COUNT", "1")
       t.setenv("GIT_CONFIG_KEY_0", "user.name")
@@ -330,7 +330,7 @@ return {
     end,
   },
   {
-    "RULE-034 codebook gets no root and no fallback for a buffer named like a URL",
+    "codebook gets no root and no fallback for a buffer named like a URL",
     function(t)
       local root = t.project("cb", { [".codebook/words.toml"] = "" })
       vim.fn.chdir(root)
@@ -350,7 +350,7 @@ return {
     end,
   },
   {
-    "RULE-020 kulala refuses a .http buffer named like a URL",
+    "kulala refuses a .http buffer named like a URL",
     function(t)
       local root = t.project("http", { ["api.http"] = "GET http://localhost\n" })
       vim.fn.chdir(root)
@@ -382,7 +382,7 @@ return {
     end,
   },
   {
-    "RULE-020 files that hold secrets keep no undo history on disk",
+    "files that hold secrets keep no undo history on disk",
     function(t)
       require("core.autocmds")
       local dir = t.project("secrets")
@@ -422,7 +422,7 @@ return {
     end,
   },
   {
-    "RULE-020 a copy saved from a file that holds secrets writes no undo file",
+    "a copy saved from a file that holds secrets writes no undo file",
     function(t)
       package.loaded["core.autocmds"] = nil
       require("core.autocmds")
@@ -448,7 +448,7 @@ return {
     end,
   },
   {
-    "RULE-020 a modeline in a file that holds secrets cannot turn the undo file on",
+    "a modeline in a file that holds secrets cannot turn the undo file on",
     function(t)
       package.loaded["core.autocmds"] = nil
       require("core.autocmds")
@@ -478,7 +478,7 @@ return {
     end,
   },
   {
-    "RULE-020 a link to a file that holds secrets counts as that file",
+    "a link to a file that holds secrets counts as that file",
     function(t)
       local shada_option = vim.o.shada
       package.loaded["core.autocmds"] = nil
@@ -516,7 +516,7 @@ return {
     end,
   },
   {
-    "RULE-025 the terminal title shows a folder name escaped",
+    "the terminal title shows a folder name escaped",
     function(t)
       local dir = t.project("p\a\27]52;c;eA==\aq")
       vim.fn.chdir(dir)
@@ -526,7 +526,7 @@ return {
     end,
   },
   {
-    "RULE-020 a session that opened a file holding secrets writes no registers or histories",
+    "a session that opened a file holding secrets writes no registers or histories",
     function(t)
       local shada_option = vim.o.shada
       package.loaded["core.autocmds"] = nil
@@ -564,7 +564,7 @@ return {
     end,
   },
   {
-    "RULE-020 reading a file that holds secrets into another buffer counts too",
+    "reading a file that holds secrets into another buffer counts too",
     function(t)
       local shada_option = vim.o.shada
       package.loaded["core.autocmds"] = nil
@@ -582,7 +582,7 @@ return {
     end,
   },
   {
-    "RULE-020 a session without such a file keeps its registers and histories",
+    "a session without such a file keeps its registers and histories",
     function(t)
       local shada_option = vim.o.shada
       package.loaded["core.autocmds"] = nil
@@ -602,7 +602,7 @@ return {
     end,
   },
   {
-    "RULE-020 a saved session holds no terminal buffer",
+    "a saved session holds no terminal buffer",
     function(t)
       require("core.options")
       vim.cmd.terminal("true")
@@ -613,7 +613,7 @@ return {
     end,
   },
   {
-    "RULE-025 :CoverageRun shows a folder name escaped",
+    ":CoverageRun shows a folder name escaped",
     function(t)
       local dir = t.project("cov\nfake")
       vim.fn.chdir(dir)

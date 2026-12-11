@@ -3,9 +3,19 @@ local user = require("user.settings")
 local M = {}
 
 local owners = {}
+local done = {}
+
+local function once(buf, client_id, feature, fn)
+  done[buf] = done[buf] or {}
+  done[buf][client_id] = done[buf][client_id] or {}
+  if not done[buf][client_id][feature] then
+    fn()
+    done[buf][client_id][feature] = true
+  end
+end
 
 local function map(buf, client_id, modes, lhs, rhs, desc, opts)
-  opts = vim.tbl_extend("force", { buffer = buf, desc = desc }, opts or {})
+  opts = vim.tbl_extend("force", { buf = buf, desc = desc }, opts or {})
   vim.keymap.set(modes, lhs, rhs, opts)
   owners[buf] = owners[buf] or {}
   for _, mode in ipairs(type(modes) == "table" and modes or { modes }) do
@@ -38,12 +48,31 @@ local function highlight_group(buf)
   return "settings_lsp_highlight_" .. buf
 end
 
-local function on_attach(event)
-  local client = vim.lsp.get_client_by_id(event.data.client_id)
-  if not client then
-    return
+local function features(client, buf)
+  local function supports(method)
+    return client:supports_method(method, buf)
   end
-  local buf = event.buf
+  if supports("textDocument/codeLens") then
+    once(buf, client.id, "codelens", function()
+      vim.lsp.codelens.enable(true, { bufnr = buf })
+    end)
+  end
+  if supports("textDocument/inlayHint") then
+    once(buf, client.id, "inlay_hint", function()
+      vim.lsp.inlay_hint.enable(user.lsp.inlay_hints, { bufnr = buf })
+    end)
+  end
+  if supports("textDocument/documentColor") then
+    once(buf, client.id, "document_color", function()
+      vim.lsp.document_color.enable(true, { bufnr = buf })
+    end)
+  end
+  if supports("textDocument/foldingRange") then
+    require("settings.treesitter.treesitter").update_folds(buf)
+  end
+end
+
+local function keymaps(client, buf)
   local function supports(method)
     return client:supports_method(method, buf)
   end
@@ -82,35 +111,27 @@ local function on_attach(event)
   bmap("n", "<leader>cd", vim.diagnostic.open_float, "Line diagnostics")
   bmap("n", "<leader>cD", vim.diagnostic.setloclist, "Buffer diagnostics to loclist")
   if supports("textDocument/codeLens") then
-    vim.lsp.codelens.enable(true, { bufnr = buf })
     bmap("n", "<leader>cl", vim.lsp.codelens.run, "Run code lens")
     bmap("n", "<leader>cL", function()
       vim.lsp.codelens.enable(not vim.lsp.codelens.is_enabled({ bufnr = buf }), { bufnr = buf })
     end, "Toggle code lenses")
   end
   if supports("textDocument/inlayHint") then
-    vim.lsp.inlay_hint.enable(user.lsp.inlay_hints, { bufnr = buf })
     bmap("n", "<leader>ui", function()
       vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled({ bufnr = buf }), { bufnr = buf })
     end, "Toggle inlay hints")
-  end
-  if supports("textDocument/documentColor") then
-    vim.lsp.document_color.enable(true, { bufnr = buf })
-  end
-  if supports("textDocument/foldingRange") then
-    require("settings.treesitter.treesitter").update_folds(buf)
   end
   if supports("textDocument/documentHighlight") then
     local group = vim.api.nvim_create_augroup(highlight_group(buf), { clear = true })
     vim.api.nvim_create_autocmd({ "CursorHold", "CursorHoldI" }, {
       group = group,
-      buffer = buf,
+      buf = buf,
       desc = "Highlight references of the symbol under the cursor",
       callback = vim.lsp.buf.document_highlight,
     })
     vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
       group = group,
-      buffer = buf,
+      buf = buf,
       desc = "Clear reference highlights",
       callback = vim.lsp.buf.clear_references,
     })
@@ -122,10 +143,23 @@ local function on_attach(event)
   end
 end
 
+local function on_attach(event)
+  local client = vim.lsp.get_client_by_id(event.data.client_id)
+  if not client then
+    return
+  end
+  keymaps(client, event.buf)
+  features(client, event.buf)
+end
+
 local function on_detach(event)
   local buf = event.buf
+  if done[buf] then
+    done[buf][event.data.client_id] = nil
+  end
   if not vim.api.nvim_buf_is_valid(buf) then
     owners[buf] = nil
+    done[buf] = nil
     return
   end
   local others = vim.tbl_filter(function(c)
@@ -146,7 +180,7 @@ local function on_detach(event)
     clients[event.data.client_id] = nil
     if next(clients) == nil then
       local mode, lhs = key:match("^(%S+) (.+)$")
-      pcall(vim.keymap.del, mode, lhs, { buffer = buf })
+      pcall(vim.keymap.del, mode, lhs, { buf = buf })
       owners[buf][key] = nil
     end
   end
@@ -154,6 +188,7 @@ local function on_detach(event)
   if #others == 0 then
     vim.lsp.inlay_hint.enable(false, { bufnr = buf })
     owners[buf] = nil
+    done[buf] = nil
   end
 end
 
@@ -167,7 +202,8 @@ function M.setup()
       end
       for buf in pairs(client.attached_buffers) do
         if vim.api.nvim_buf_is_valid(buf) then
-          on_attach({ buf = buf, data = { client_id = client.id } })
+          keymaps(client, buf)
+          features(client, buf)
         end
       end
       return result

@@ -48,6 +48,8 @@ M.eslint_configs = vim.tbl_filter(function(name)
   return name:find("eslint", 1, true) ~= nil
 end, tool_configs)
 
+M.npm_parents = { "package.json", ".npmrc", "node_modules" }
+
 local fingerprint_files = {
   "package.json",
   "tsconfig.json",
@@ -328,6 +330,19 @@ local function decide(key, current, subject, what)
   store = read_store()
   store[key] = { decision = decision, fingerprint = current }
   write_store(store)
+  if decision == "deny" then
+    local shown = vim.fn.strtrans(key)
+    local verbatim = shown == key
+      and not key:find("%s%s")
+      and not key:find("^%s")
+      and not key:find("%s$")
+      and not key:find("\\", 1, true)
+    vim.notify(
+      verbatim and ("Denied %s; undo with :ProjectTrust forget %s"):format(shown, shown)
+        or ("Denied %s; undo with :ProjectTrust list, then forget"):format(shown),
+      vim.log.levels.WARN
+    )
+  end
   return decision == "allow"
 end
 

@@ -88,7 +88,7 @@ autocmd("BufReadPre", {
   desc = "Restore the last cursor position",
   callback = function(event)
     autocmd("FileType", {
-      buffer = event.buf,
+      buf = event.buf,
       once = true,
       callback = function()
         local ft = vim.bo[event.buf].filetype
@@ -130,7 +130,7 @@ autocmd("VimResized", {
 
 autocmd("FileType", {
   group = augroup("close_with_q"),
-  pattern = { "help", "qf", "man", "checkhealth", "lspinfo", "dbout" },
+  pattern = { "help", "qf", "man", "checkhealth", "dbout" },
   desc = "Close auxiliary buffers with q",
   callback = function(event)
     vim.bo[event.buf].buflisted = false
@@ -138,7 +138,7 @@ autocmd("FileType", {
       if not pcall(vim.cmd.close) then
         vim.api.nvim_buf_delete(event.buf, { force = true })
       end
-    end, { buffer = event.buf, silent = true, desc = "Close window" })
+    end, { buf = event.buf, silent = true, desc = "Close window" })
   end,
 })
 

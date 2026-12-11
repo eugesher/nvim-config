@@ -1,9 +1,8 @@
+local user = require("user.settings")
 local trust = require("core.trust")
 local icons = require("settings.icons").dap
 
 local M = {}
-
-local NPM_PARENTS = { "package.json", ".npmrc", "node_modules" }
 
 local CWD_FILES = { ".vscode/launch.json", ".env", "node_modules" }
 
@@ -175,7 +174,6 @@ local SIGNS = {
   DapStopped = {
     text = icons.stopped,
     texthl = "DapStopped",
-    linehl = "DapStoppedLine",
     numhl = "DapStopped",
   },
 }
@@ -186,13 +184,13 @@ local function node_configurations()
     with_common({
       type = "pwa-node",
       request = "attach",
-      name = "Attach: port 9229 (Docker)",
+      name = ("Attach: port %d (Docker)"):format(user.debug.docker_port),
       address = "127.0.0.1",
-      port = 9229,
+      port = user.debug.docker_port,
       restart = true,
       cwd = "${workspaceFolder}",
       localRoot = "${workspaceFolder}",
-      remoteRoot = "/usr/src/app",
+      remoteRoot = user.debug.docker_remote_root,
     }),
     with_common({
       type = "pwa-node",
@@ -206,9 +204,9 @@ local function node_configurations()
     with_common({
       type = "pwa-node",
       request = "launch",
-      name = "Launch: nest start:debug",
+      name = "Launch: nest " .. user.debug.nest_script,
       runtimeExecutable = "npm",
-      runtimeArgs = { "run", "start:debug" },
+      runtimeArgs = { "run", user.debug.nest_script },
       cwd = "${workspaceFolder}",
     }),
   }
@@ -258,7 +256,7 @@ function M.config()
       end
     end
     for _, dir in ipairs(dirs) do
-      if not trust.allowed_with_parents(dir, NPM_PARENTS) then
+      if not trust.allowed_with_parents(dir, trust.npm_parents) then
         vim.notify(
           ("dap: not started, %s is not trusted (:ProjectTrust)"):format(vim.fn.strtrans(dir)),
           vim.log.levels.WARN

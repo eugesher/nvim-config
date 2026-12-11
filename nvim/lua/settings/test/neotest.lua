@@ -4,8 +4,6 @@ local icons = require("settings.icons")
 
 local M = {}
 
-local NPM_PARENTS = { "package.json", ".npmrc", "node_modules" }
-
 local JEST_CONFIGS = { "jest.config.ts", "jest.config.js", "jest.config.mjs", "jest.config.cjs" }
 local VITEST_CONFIGS =
   { "vitest.config.ts", "vitest.config.js", "vite.config.ts", "vite.config.js" }
@@ -25,7 +23,7 @@ local function gated(adapter)
     local path = args.tree:data().path
     require("nio").scheduler()
     local root = trust.root(path)
-    if not root or not trust.allowed_with_parents(root, NPM_PARENTS) then
+    if not root or not trust.allowed_with_parents(root, trust.npm_parents) then
       error(("tests not run: %s is not trusted (:ProjectTrust)"):format(root or path), 0)
     end
     return build_spec(args)
@@ -35,7 +33,7 @@ end
 
 local function jest_adapter()
   return gated(require("neotest-jest")({
-    jestCommand = "npx --no jest",
+    jestCommand = user.test.jest_command,
     jestConfigFile = function(file)
       return nearest(JEST_CONFIGS, file) or "jest.config.js"
     end,
@@ -50,12 +48,12 @@ end
 
 local function vitest_adapter()
   return gated(require("neotest-vitest")({
-    vitestCommand = "npx --no vitest",
+    vitestCommand = user.test.vitest_command,
     vitestConfigFile = function(file)
       return nearest(VITEST_CONFIGS, file)
     end,
     filter_dir = function(name)
-      return name ~= "node_modules" and name ~= "dist" and name ~= "coverage"
+      return not vim.tbl_contains(user.editor.ignored_dirs, name)
     end,
   }))
 end
