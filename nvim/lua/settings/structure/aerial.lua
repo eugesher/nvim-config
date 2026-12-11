@@ -30,10 +30,10 @@ local function on_attach(bufnr)
   local aerial = require("aerial")
   vim.keymap.set("n", "{", function()
     aerial.prev(vim.v.count1)
-  end, { buffer = bufnr, desc = "Previous symbol" })
+  end, { buf = bufnr, desc = "Previous symbol" })
   vim.keymap.set("n", "}", function()
     aerial.next(vim.v.count1)
-  end, { buffer = bufnr, desc = "Next symbol" })
+  end, { buf = bufnr, desc = "Next symbol" })
 end
 
 local function post_parse_symbol(_, item, ctx)

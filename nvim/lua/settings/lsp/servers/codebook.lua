@@ -663,9 +663,17 @@ function M.rewrite_dictionary()
     finished()
     vim.notify("codebook: project dictionary left as it was")
   end
-  local function rewrite(results)
+  local function rewrite(results, _, timed_out)
     rewriting = nil
     if not results then
+      restore()
+      return
+    end
+    if timed_out and #timed_out > 0 then
+      vim.notify(
+        ("codebook: %d file(s) timed out in the scan (listed in :messages)"):format(#timed_out),
+        vim.log.levels.WARN
+      )
       restore()
       return
     end

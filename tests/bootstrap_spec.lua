@@ -47,7 +47,7 @@ end
 
 return {
   {
-    "RULE-069 a missing lazy.nvim is cloned from stable, then checked out at the lock",
+    "a missing lazy.nvim is cloned from stable, then checked out at the lock",
     function(t)
       local calls, setup = bootstrap(t, { ["lazy.nvim"] = { branch = "main", commit = "abc123" } })
       local lazypath = vim.fs.joinpath(vim.fn.stdpath("data"), "lazy", "lazy.nvim")
@@ -66,7 +66,7 @@ return {
     end,
   },
   {
-    "RULE-069 an installed lazy.nvim is left alone",
+    "an installed lazy.nvim is left alone",
     function(t)
       vim.fn.mkdir(vim.fs.joinpath(vim.fn.stdpath("data"), "lazy", "lazy.nvim"), "p")
       local calls = bootstrap(t, { ["lazy.nvim"] = { commit = "abc123" } })
@@ -74,7 +74,7 @@ return {
     end,
   },
   {
-    "RULE-069 without a lock entry lazy.nvim stays on stable",
+    "without a lock entry lazy.nvim stays on stable",
     function(t)
       local calls = bootstrap(t, { ["other.nvim"] = { commit = "x" } })
       t.eq(#calls, 1)
@@ -82,7 +82,7 @@ return {
     end,
   },
   {
-    "RULE-069 plugins install when missing and never update on their own",
+    "plugins install when missing and never update on their own",
     function(t)
       vim.fn.mkdir(vim.fs.joinpath(vim.fn.stdpath("data"), "lazy", "lazy.nvim"), "p")
       local _, setup = bootstrap(t)
@@ -94,7 +94,7 @@ return {
     end,
   },
   {
-    "RULE-070 install backs up the old config, then copies nvim/",
+    "install backs up the old config, then copies nvim/",
     function(t)
       local result, home = install(t, "0.12.6", function(home)
         t.write(vim.fs.joinpath(home, ".config/nvim/init.lua"), "old")
@@ -108,7 +108,7 @@ return {
     end,
   },
   {
-    "RULE-070 install copies owner-only and never copies http/",
+    "install copies owner-only and never copies http/",
     function(t)
       local result, home = install(t, "0.12.6")
       t.eq(result.code, 0, result.stderr)
@@ -120,7 +120,7 @@ return {
     end,
   },
   {
-    "RULE-070 the codebook dictionary is created once and then kept",
+    "the codebook dictionary is created once and then kept",
     function(t)
       local result, home = install(t, "0.12.6")
       t.eq(result.code, 0, result.stderr)
@@ -134,7 +134,7 @@ return {
     end,
   },
   {
-    "RULE-070 Neovim older than 0.12 stops the install before any change",
+    "Neovim older than 0.12 stops the install before any change",
     function(t)
       local result, home = install(t, "0.11.4", function(home)
         t.write(vim.fs.joinpath(home, ".config/nvim/init.lua"), "old")
@@ -146,7 +146,7 @@ return {
     end,
   },
   {
-    "RULE-070 an unreadable Neovim version stops the install",
+    "an unreadable Neovim version stops the install",
     function(t)
       local result, home = install(t, "x")
       t.eq(result.code, 1)
@@ -155,7 +155,7 @@ return {
     end,
   },
   {
-    "RULE-070 Neovim 0.13 and 1.0 pass the version check",
+    "Neovim 0.13 and 1.0 pass the version check",
     function(t)
       for _, version in ipairs({ "0.13.0", "1.0.0" }) do
         local result = install(t, version)

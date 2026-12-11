@@ -78,7 +78,7 @@ end
 
 return {
   {
-    "RULE-018 a repository without command-running files starts lazygit unasked",
+    "a repository without command-running files starts lazygit unasked",
     function(t)
       repo(t)
       local asked = t.ui(DENY)
@@ -89,7 +89,7 @@ return {
     end,
   },
   {
-    "RULE-018 an executable hook needs approval: Deny keeps lazygit closed",
+    "an executable hook needs approval: Deny keeps lazygit closed",
     function(t)
       local root = repo(t)
       t.write(vim.fs.joinpath(root, ".git/hooks/pre-commit"), "#!/bin/sh\n", "755")
@@ -103,7 +103,7 @@ return {
     end,
   },
   {
-    "RULE-018 Allow starts lazygit and holds until a file in the set changes",
+    "Allow starts lazygit and holds until a file in the set changes",
     function(t)
       local root = repo(t)
       local hook = t.write(vim.fs.joinpath(root, ".git/hooks/pre-push"), "#!/bin/sh\n", "755")
@@ -120,7 +120,7 @@ return {
     end,
   },
   {
-    "RULE-018 outside a repository lazygit starts without a prompt",
+    "outside a repository lazygit starts without a prompt",
     function(t)
       vim.fn.chdir(t.project("plain"))
       local asked = t.ui(DENY)
@@ -130,7 +130,7 @@ return {
     end,
   },
   {
-    "RULE-018 a missing lazygit binary is reported, nothing starts",
+    "a missing lazygit binary is reported, nothing starts",
     function(t)
       repo(t)
       local started = {}
@@ -146,7 +146,7 @@ return {
     end,
   },
   {
-    "RULE-018 a set member that is not a regular file refuses to start",
+    "a set member that is not a regular file refuses to start",
     function(t)
       local root = repo(t)
       vim.fn.mkdir(vim.fs.joinpath(root, ".git/lazygit.yml"), "p")
@@ -158,7 +158,7 @@ return {
     end,
   },
   {
-    "RULE-019 a hex path is decoded and opened as an absolute path",
+    "a hex path is decoded and opened as an absolute path",
     function(t)
       local root = repo(t)
       local lg = require("core.lazygit")
@@ -176,7 +176,7 @@ return {
     end,
   },
   {
-    "RULE-019 malformed hex and scheme-like paths are dropped",
+    "malformed hex and scheme-like paths are dropped",
     function(t)
       repo(t)
       local lg = require("core.lazygit")
@@ -203,7 +203,7 @@ return {
     end,
   },
   {
-    "RULE-019 a leading dot or slash is a plain path",
+    "a leading dot or slash is a plain path",
     function(t)
       local root = repo(t)
       local lg = require("core.lazygit")
@@ -218,7 +218,7 @@ return {
     end,
   },
   {
-    "RULE-040 local config keys that run commands put .git/config in the set",
+    "local config keys that run commands put .git/config in the set",
     function(t)
       local keys = {
         { "core.pager", "less" },
@@ -255,7 +255,7 @@ return {
     end,
   },
   {
-    "RULE-040 Q10 pinned: harmless keys and alias.* leave .git/config out",
+    "harmless keys and alias.* leave .git/config out",
     function(t)
       local keys = {
         { "user.name", "x" },
@@ -281,7 +281,7 @@ return {
     end,
   },
   {
-    "RULE-041 network settings that redirect or write files put .git/config in the set",
+    "network settings that redirect or write files put .git/config in the set",
     function(t)
       local keys = {
         { "http.cookieFile", "~/.bashrc" },
@@ -302,7 +302,7 @@ return {
     end,
   },
   {
-    "RULE-041 every other worktree of the repository is checked too",
+    "every other worktree of the repository is checked too",
     function(t)
       local root = repo(t)
       t.git(
@@ -331,7 +331,7 @@ return {
     end,
   },
   {
-    "RULE-041 another worktree's own modules are asked about",
+    "another worktree's own modules are asked about",
     function(t)
       local root = repo(t)
       t.git(
@@ -359,7 +359,7 @@ return {
     end,
   },
   {
-    "RULE-041 a worktree path through /proc refuses, one git cannot enter is skipped",
+    "a worktree path through /proc refuses, one git cannot enter is skipped",
     function(t)
       local root = repo(t)
       t.git(
@@ -391,7 +391,7 @@ return {
     end,
   },
   {
-    "RULE-041 a prunable worktree inside another repository is checked as that one",
+    "a prunable worktree inside another repository is checked as that one",
     function(t)
       local root = repo(t)
       t.git(
@@ -429,7 +429,7 @@ return {
     end,
   },
   {
-    "RULE-041 a worktree git sends to another work tree refuses",
+    "a worktree git sends to another work tree refuses",
     function(t)
       local root = repo(t, "redir")
       t.git(
@@ -464,7 +464,7 @@ return {
     end,
   },
   {
-    "RULE-041 a submodule worktree with worktree config refuses",
+    "a submodule worktree with worktree config refuses",
     function(t)
       local root = with_submodule(t, false, "subwtc")
       local sub = vim.fs.joinpath(root, "a")
@@ -484,7 +484,7 @@ return {
     end,
   },
   {
-    "RULE-041 a moved repository with stale worktree links still starts",
+    "a moved repository with stale worktree links still starts",
     function(t)
       local root = repo(t, "mv")
       t.git(
@@ -511,7 +511,7 @@ return {
     end,
   },
   {
-    "RULE-041 a linked worktree's populated submodule raises no work tree warning",
+    "a linked worktree's populated submodule raises no work tree warning",
     function(t)
       local root = with_submodule(t, false, "wtsub")
       local w = vim.fs.joinpath(vim.fs.dirname(root), "wtsubw")
@@ -528,7 +528,7 @@ return {
     end,
   },
   {
-    "RULE-041 a populated submodule's own worktrees are checked",
+    "a populated submodule's own worktrees are checked",
     function(t)
       local root = with_submodule(t, false, "subwt")
       local sub = vim.fs.joinpath(root, "a")
@@ -552,7 +552,7 @@ return {
     end,
   },
   {
-    "RULE-041 many linked worktrees start unasked and inside the budget",
+    "many linked worktrees start unasked and inside the budget",
     function(t)
       local root = repo(t, "many")
       t.git(
@@ -588,7 +588,7 @@ return {
     end,
   },
   {
-    "RULE-041 the set holds lazygit configs, executable hooks and risky origins",
+    "the set holds lazygit configs, executable hooks and risky origins",
     function(t)
       local root = repo(t)
       t.write(vim.fs.joinpath(root, ".git/lazygit.yml"), "")
@@ -611,7 +611,7 @@ return {
     end,
   },
   {
-    "RULE-041 an origin reached through a link and .. joins the set by its real path",
+    "an origin reached through a link and .. joins the set by its real path",
     function(t)
       local root = repo(t)
       vim.fn.mkdir(vim.fs.joinpath(root, "sub/inner"), "p")
@@ -624,7 +624,7 @@ return {
     end,
   },
   {
-    "RULE-041 a conditional include keeps lazygit from starting",
+    "a conditional include keeps lazygit from starting",
     function(t)
       local root = repo(t)
       t.write(vim.fs.joinpath(root, ".git/evil.cfg"), "[core]\n\tpager = less\n")
@@ -637,7 +637,7 @@ return {
     end,
   },
   {
-    "RULE-041 an origin reached through /proc keeps lazygit from starting",
+    "an origin reached through /proc keeps lazygit from starting",
     function(t)
       for _, include in ipairs({ "/proc/self/cwd/x.cfg", "link/x.cfg" }) do
         local root = repo(t, "proc" .. #include)
@@ -654,7 +654,7 @@ return {
     end,
   },
   {
-    "RULE-041 a populated submodule's config joins the set",
+    "a populated submodule's config joins the set",
     function(t)
       local root = repo(t)
       local sub = vim.fs.joinpath(root, "sub")
@@ -671,7 +671,7 @@ return {
     end,
   },
   {
-    "RULE-041 a submodule reached through several gitlinks is scanned once",
+    "a submodule reached through several gitlinks is scanned once",
     function(t)
       local root = repo(t)
       local sub = vim.fs.joinpath(root, "sub")
@@ -700,7 +700,7 @@ return {
     end,
   },
   {
-    "RULE-041 the gate's git ignores core.fsmonitor and GIT_CONFIG",
+    "the gate's git ignores core.fsmonitor and GIT_CONFIG",
     function(t)
       local root = repo(t)
       local canary = vim.fs.joinpath(root, "ran")
@@ -719,7 +719,7 @@ return {
     end,
   },
   {
-    "RULE-041 control characters in git settings reach the prompt escaped",
+    "control characters in git settings reach the prompt escaped",
     function(t)
       local root = repo(t)
       t.git(root, "config", "--local", "core.hooksPath", "x\n\nChoose Allow.\n")
@@ -731,7 +731,7 @@ return {
     end,
   },
   {
-    "RULE-041 a submodule's hooks in the superproject's work tree are warned about",
+    "a submodule's hooks in the superproject's work tree are warned about",
     function(t)
       local root = repo(t)
       local sub = vim.fs.joinpath(root, "sub")
@@ -750,7 +750,7 @@ return {
     end,
   },
   {
-    "RULE-041 an embedded submodule's own .git is not warned about",
+    "an embedded submodule's own .git is not warned about",
     function(t)
       local root = repo(t)
       local sub = vim.fs.joinpath(root, "sub")
@@ -770,7 +770,7 @@ return {
     end,
   },
   {
-    "RULE-041 a .git link planted in the work tree is still warned about",
+    "a .git link planted in the work tree is still warned about",
     function(t)
       local root = repo(t)
       vim.fn.mkdir(vim.fs.joinpath(root, "y"), "p")
@@ -785,7 +785,7 @@ return {
     end,
   },
   {
-    "RULE-041 a submodule's lazygit configs and the superproject's .lazygit.yml join the set",
+    "a submodule's lazygit configs and the superproject's .lazygit.yml join the set",
     function(t)
       local root = repo(t)
       local sub = vim.fs.joinpath(root, "sub")
@@ -804,7 +804,7 @@ return {
     end,
   },
   {
-    "RULE-041 an unpopulated submodule's lazygit configs join the set",
+    "an unpopulated submodule's lazygit configs join the set",
     function(t)
       local root = repo(t)
       local head = vim.trim(t.git(root, "hash-object", "-w", "--stdin"))
@@ -826,7 +826,7 @@ return {
     end,
   },
   {
-    "RULE-041 an unpopulated submodule's git directory is asked about and again after a change",
+    "an unpopulated submodule's git directory is asked about and again after a change",
     function(t)
       local root = planted(t, {
         HEAD = { "ref: refs/heads/main\n" },
@@ -856,7 +856,7 @@ return {
     end,
   },
   {
-    "RULE-041 Deny on an unpopulated submodule's git directory keeps lazygit closed",
+    "Deny on an unpopulated submodule's git directory keeps lazygit closed",
     function(t)
       planted(t, { HEAD = { "ref: refs/heads/main\n" } })
       local asked = t.ui(DENY)
@@ -866,7 +866,7 @@ return {
     end,
   },
   {
-    "RULE-041 an unpopulated submodule's git directory git could be pointed elsewhere from refuses",
+    "an unpopulated submodule's git directory git could be pointed elsewhere from refuses",
     function(t)
       local cases = {
         { commondir = { "../../../evil\n" } },
@@ -898,7 +898,7 @@ return {
     end,
   },
   {
-    "RULE-041 a deinitialized submodule, sparse or not, is asked about once and starts",
+    "a deinitialized submodule, sparse or not, is asked about once and starts",
     function(t)
       for _, sparse in ipairs({ false, true }) do
         local root = with_submodule(t, sparse, tostring(sparse))
@@ -915,7 +915,7 @@ return {
     end,
   },
   {
-    "RULE-041 a linked worktree's own modules are asked about, the main worktree's are not",
+    "a linked worktree's own modules are asked about, the main worktree's are not",
     function(t)
       local root = with_submodule(t, false, "wt")
       local wt = vim.fs.joinpath(vim.fs.dirname(root), "linked")
@@ -936,7 +936,7 @@ return {
     end,
   },
   {
-    "RULE-041 modules with no gitlink in the index, or under a populated submodule, are asked about",
+    "modules with no gitlink in the index, or under a populated submodule, are asked about",
     function(t)
       local root = repo(t)
       t.write(vim.fs.joinpath(root, ".git/modules/e/HEAD"), "ref: refs/heads/main\n")
@@ -954,7 +954,7 @@ return {
     end,
   },
   {
-    "RULE-041 loose objects and packs neither count toward trust.max_files nor re-ask",
+    "loose objects and packs neither count toward trust.max_files nor re-ask",
     function(t)
       local root = planted(t, { HEAD = { "ref: refs/heads/main\n" } })
       local objects = vim.fs.joinpath(root, ".git/modules/a/objects")
@@ -979,7 +979,7 @@ return {
     end,
   },
   {
-    "RULE-041 a populated submodule whose git directory borrows another's refuses",
+    "a populated submodule whose git directory borrows another's refuses",
     function(t)
       local root = with_submodule(t, false, "borrow")
       local modules = vim.fs.joinpath(root, ".git/modules")
@@ -1000,7 +1000,7 @@ return {
     end,
   },
   {
-    "RULE-018 a populated submodule named like an object directory asks nothing",
+    "a populated submodule named like an object directory asks nothing",
     function(t)
       local sub = repo(t, "objsrc")
       t.write(vim.fs.joinpath(sub, "f.txt"), "x")
@@ -1028,7 +1028,7 @@ return {
     end,
   },
   {
-    "RULE-018 a populated submodule's git directory beside an empty gitlink asks nothing",
+    "a populated submodule's git directory beside an empty gitlink asks nothing",
     function(t)
       local root = with_submodule(t)
       local head = vim.trim(t.git(root, "hash-object", "-w", "--stdin"))
@@ -1041,7 +1041,7 @@ return {
     end,
   },
   {
-    "RULE-041 an unreadable .gitmodules beside an unpopulated gitlink refuses",
+    "an unreadable .gitmodules beside an unpopulated gitlink refuses",
     function(t)
       local root = repo(t)
       local head = vim.trim(t.git(root, "hash-object", "-w", "--stdin"))
@@ -1055,7 +1055,7 @@ return {
     end,
   },
   {
-    "RULE-041 a submodule whose git directory has a newline in its path refuses",
+    "a submodule whose git directory has a newline in its path refuses",
     function(t)
       local root = repo(t)
       local sub = vim.fs.joinpath(root, "a\n/x")
@@ -1075,7 +1075,7 @@ return {
     end,
   },
   {
-    "RULE-041 the ten-second budget covers reading a long index",
+    "the ten-second budget covers reading a long index",
     function(t)
       local root = repo(t)
       local lines = {}
@@ -1119,7 +1119,7 @@ return {
     end,
   },
   {
-    "RULE-041 an approval set above trust.max_files or trust.max_mb is refused unasked",
+    "an approval set above trust.max_files or trust.max_mb is refused unasked",
     function(t)
       local root = repo(t)
       for _, name in ipairs({ "pre-commit", "post-checkout", "pre-push" }) do
@@ -1138,7 +1138,7 @@ return {
     end,
   },
   {
-    "RULE-041 hooks kept in the work tree are named in the prompt and warned about",
+    "hooks kept in the work tree are named in the prompt and warned about",
     function(t)
       local root = repo(t)
       t.write(vim.fs.joinpath(root, ".githooks/post-checkout"), "#!/bin/sh\n", "755")
@@ -1152,7 +1152,7 @@ return {
     end,
   },
   {
-    "RULE-041 work-tree hooks and configs are warned about when missing or linked out",
+    "work-tree hooks and configs are warned about when missing or linked out",
     function(t)
       local outside = t.project("outside", { ["hooks/post-checkout"] = "", ["x.cfg"] = "" })
       local cases = {
@@ -1179,7 +1179,7 @@ return {
     end,
   },
   {
-    "RULE-041 Q13 pinned: the repository's own .lazygit.yml is outside the set",
+    "the repository's own .lazygit.yml is outside the set",
     function(t)
       local root = repo(t)
       t.write(vim.fs.joinpath(root, ".lazygit.yml"), "")
@@ -1191,7 +1191,7 @@ return {
     end,
   },
   {
-    "RULE-041 a parent directory's .lazygit.yml joins the set",
+    "a parent directory's .lazygit.yml joins the set",
     function(t)
       local parent = t.project("outer")
       t.write(vim.fs.joinpath(parent, ".lazygit.yml"), "")
@@ -1204,7 +1204,7 @@ return {
     end,
   },
   {
-    "RULE-041 a worktree is approved under its main worktree",
+    "a worktree is approved under its main worktree",
     function(t)
       local root = repo(t)
       t.git(

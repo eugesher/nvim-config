@@ -12,7 +12,7 @@ end
 
 return {
   {
-    "RULE-001 Allow is stored with the fingerprint and not asked again",
+    "Allow is stored with the fingerprint and not asked again",
     function(t)
       local root = t.project("p", { ["package.json"] = "{}" })
       local ok, asked = allowed(t, ALLOW, root)
@@ -23,7 +23,7 @@ return {
     end,
   },
   {
-    "RULE-001 Allow is asked again once the fingerprint changes",
+    "Allow is asked again once the fingerprint changes",
     function(t)
       local root = t.project("p", { ["package.json"] = "{}" })
       allowed(t, ALLOW, root)
@@ -34,7 +34,7 @@ return {
     end,
   },
   {
-    "RULE-001 Deny is remembered across fingerprint changes",
+    "Deny is remembered across fingerprint changes",
     function(t)
       local root = t.project("p", { ["package.json"] = "{}" })
       local ok, asked = allowed(t, DENY, root)
@@ -47,7 +47,7 @@ return {
     end,
   },
   {
-    "RULE-001 Deny of an approval set is remembered across content changes",
+    "Deny of an approval set is remembered across content changes",
     function(t)
       local file = t.write(t.path("set/hook"), "a")
       local trust = require("core.trust")
@@ -63,7 +63,7 @@ return {
     end,
   },
   {
-    "RULE-001 Ignore stores nothing and is silent until the fingerprint changes",
+    "Ignore stores nothing and is silent until the fingerprint changes",
     function(t)
       local root = t.project("p", { ["package.json"] = "{}" })
       local ok, asked = allowed(t, IGNORE, root)
@@ -77,7 +77,7 @@ return {
     end,
   },
   {
-    "RULE-001 a closed prompt counts as Ignore",
+    "a closed prompt counts as Ignore",
     function(t)
       local root = t.project("p", { ["package.json"] = "{}" })
       local ok = allowed(t, 0, root)
@@ -86,7 +86,7 @@ return {
     end,
   },
   {
-    "RULE-013 headless Neovim never allows project code and never asks",
+    "headless Neovim never allows project code and never asks",
     function(t)
       local root = t.project("p", { ["package.json"] = "{}" })
       allowed(t, ALLOW, root)
@@ -100,7 +100,7 @@ return {
     end,
   },
   {
-    "RULE-013 trusted() reports the stored decision without asking",
+    "trusted() reports the stored decision without asking",
     function(t)
       local root = t.project("p", { ["package.json"] = "{}" })
       local trust = require("core.trust")
@@ -112,7 +112,7 @@ return {
     end,
   },
   {
-    "RULE-013 nil, a missing directory and a git failure are refused",
+    "nil, a missing directory and a git failure are refused",
     function(t)
       local trust = require("core.trust")
       t.eq(allowed(t, ALLOW, nil), false)
@@ -125,7 +125,7 @@ return {
     end,
   },
   {
-    "RULE-013 allowed_with_parents needs every parent with a marker below home",
+    "allowed_with_parents needs every parent with a marker below home",
     function(t)
       local parent = t.project("mono", { ["package.json"] = "{}" })
       local child = t.project("mono/apps/api", { ["package.json"] = "{}" })
@@ -140,7 +140,7 @@ return {
     end,
   },
   {
-    "RULE-014 the git root is the root of a file inside it",
+    "the git root is the root of a file inside it",
     function(t)
       local root = t.project("p", { ["src/a.ts"] = "" })
       t.git(root, "init", "-q")
@@ -148,7 +148,7 @@ return {
     end,
   },
   {
-    "RULE-014 outside git the nearest tsconfig, package or jsconfig is the root",
+    "outside git the nearest tsconfig, package or jsconfig is the root",
     function(t)
       local root = t.project("p", { ["tsconfig.json"] = "{}", ["src/deep/a.ts"] = "" })
       t.eq(require("core.trust").root(vim.fs.joinpath(root, "src/deep/a.ts")), root)
@@ -156,7 +156,7 @@ return {
     end,
   },
   {
-    "RULE-014 Q9 pinned: outside git a nested package.json makes its own root",
+    "outside git a nested package.json makes its own root",
     function(t)
       local top = t.project("a", { ["tsconfig.json"] = "{}", ["b/package.json"] = "{}" })
       local file = t.write(vim.fs.joinpath(top, "b/x.ts"), "")
@@ -164,7 +164,7 @@ return {
     end,
   },
   {
-    "RULE-014 a buffer number resolves like its file name",
+    "a buffer number resolves like its file name",
     function(t)
       local root = t.project("p", { ["package.json"] = "{}", ["src/a.ts"] = "" })
       local buf = t.buffer(vim.fs.joinpath(root, "src/a.ts"))
@@ -172,7 +172,7 @@ return {
     end,
   },
   {
-    "RULE-042 approval is one decision over the sorted file set",
+    "approval is one decision over the sorted file set",
     function(t)
       local a = t.write(t.path("set/a"), "a")
       local b = t.write(t.path("set/b"), "b")
@@ -193,7 +193,7 @@ return {
     end,
   },
   {
-    "RULE-042 adding a file to the set asks again",
+    "adding a file to the set asks again",
     function(t)
       local a = t.write(t.path("set/a"), "a")
       local b = t.write(t.path("set/b"), "b")
@@ -208,14 +208,14 @@ return {
     end,
   },
   {
-    "RULE-042 approve refuses without a UI",
+    "approve refuses without a UI",
     function(t)
       local a = t.write(t.path("set/a"), "a")
       t.eq(require("core.trust").approve("k", { a }, "S", "w"), false)
     end,
   },
   {
-    "RULE-067 the store is written owner-only with no temp file left",
+    "the store is written owner-only with no temp file left",
     function(t)
       local root = t.project("p", { ["package.json"] = "{}" })
       allowed(t, ALLOW, root)
@@ -229,7 +229,7 @@ return {
     end,
   },
   {
-    "RULE-067 a corrupt store reads as empty and is replaced",
+    "a corrupt store reads as empty and is replaced",
     function(t)
       t.write(store_file(), "{not json")
       local root = t.project("p", { ["package.json"] = "{}" })
@@ -239,7 +239,7 @@ return {
     end,
   },
   {
-    "RULE-067 a second decision keeps the first one",
+    "a second decision keeps the first one",
     function(t)
       local a = t.project("a", { ["package.json"] = "{}" })
       local b = t.project("b", { ["package.json"] = "{}" })
@@ -249,7 +249,7 @@ return {
     end,
   },
   {
-    "RULE-068 :ProjectTrust list shows each decision",
+    ":ProjectTrust list shows each decision",
     function(t)
       local a = t.project("a", { ["package.json"] = "{}" })
       allowed(t, ALLOW, a)
@@ -261,7 +261,7 @@ return {
     end,
   },
   {
-    "RULE-068 :ProjectTrust shows control characters in names escaped",
+    ":ProjectTrust shows control characters in names escaped",
     function(t)
       local a = t.project("a\nallow-b")
       vim.api.nvim_cmd({ cmd = "ProjectTrust", args = { "deny", a } }, {})
@@ -271,7 +271,7 @@ return {
     end,
   },
   {
-    "RULE-068 :ProjectTrust forget drops a decision, deny writes one",
+    ":ProjectTrust forget drops a decision, deny writes one",
     function(t)
       local a = t.project("a", { ["package.json"] = "{}" })
       allowed(t, ALLOW, a)
@@ -286,7 +286,7 @@ return {
     end,
   },
   {
-    "RULE-068 :ProjectTrust takes lazygit: and kulala: keys verbatim",
+    ":ProjectTrust takes lazygit: and kulala: keys verbatim",
     function(t)
       local file = t.write(t.path("x"), "x")
       require("core.trust")
@@ -300,7 +300,7 @@ return {
     end,
   },
   {
-    "RULE-068 :ProjectTrust deny of a missing directory is refused",
+    ":ProjectTrust deny of a missing directory is refused",
     function(t)
       require("core.trust")
       vim.cmd("ProjectTrust deny " .. vim.fn.fnameescape(t.path("missing")))

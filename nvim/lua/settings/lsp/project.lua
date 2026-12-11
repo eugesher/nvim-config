@@ -68,6 +68,18 @@ function M.request(job, method, params, bufnr, handler)
   return true
 end
 
+function M.byte_col(line, position, encoding)
+  local ok, col = pcall(vim.str_byteindex, line, encoding, position.character, false)
+  return ok and col or position.character
+end
+
+function M.sort_items(items)
+  table.sort(items, function(a, b)
+    return a.lnum < b.lnum or (a.lnum == b.lnum and a.col < b.col)
+  end)
+  return items
+end
+
 local function new_job(client)
   return { client = client, pending = {}, opened = {} }
 end
@@ -80,7 +92,7 @@ local function files_in(root, filetypes, ignored, callback)
     "--max-filesize",
     tostring(user.treesitter.max_filesize),
   }
-  vim.system(cmd, { cwd = root, text = true }, function(out)
+  local ok, err = pcall(vim.system, cmd, { cwd = root, text = true }, function(out)
     vim.schedule(function()
       local files = {}
       for name in vim.gsplit(out.stdout or "", "\n", { trimempty = true }) do
@@ -96,6 +108,11 @@ local function files_in(root, filetypes, ignored, callback)
       callback(files, out.code ~= 0 and (out.stderr or "") or nil)
     end)
   end)
+  if not ok then
+    vim.schedule(function()
+      callback({}, (tostring(err):gsub("^.-:%d+: ", "")))
+    end)
+  end
 end
 
 function M.new(spec)
@@ -190,14 +207,27 @@ function M.new(spec)
       found = found + #list
       paths = paths + (#list > 0 and 1 or 0)
     end
+    local summary = spec.summary(found, paths)
+    if #job.timed_out > 0 then
+      table.sort(job.timed_out)
+      local names = vim.tbl_map(function(path)
+        return vim.fs.relpath(root, path) or path
+      end, job.timed_out)
+      local line = ("%s: timed out, partial results: %s"):format(
+        spec.title,
+        table.concat(names, ", ")
+      )
+      vim.api.nvim_echo({ { line } }, true, {})
+      summary = ("%s, %d files timed out"):format(summary, #job.timed_out)
+    end
     if job.done then
-      progress(job, "success", spec.summary(found, paths))
-      job.done(job.results, job.client)
+      progress(job, "success", summary)
+      job.done(job.results, job.client, job.timed_out)
       return
     end
     project.root, project.filetypes, project.results = root, filetypes, job.results
     publish(true)
-    progress(job, "success", spec.summary(found, paths))
+    progress(job, "success", summary)
   end
 
   function scanner.running()
@@ -222,6 +252,7 @@ function M.new(spec)
     end
     local job = new_job(client)
     job.files, job.finished, job.started, job.running, job.results = {}, 0, 0, 0, {}
+    job.timed_out = {}
     job.done, job.fresh = opts.done, opts.fresh
     job.message = { kind = "progress", title = spec.title, source = spec.source }
     project.job = job
@@ -257,9 +288,12 @@ function M.new(spec)
           job.running = job.running + 1
           local file = files[job.started]
           progress(job, "running", vim.fs.relpath(root, file.path) or file.path)
-          spec.scan_file(job, file, function(list)
+          spec.scan_file(job, file, function(list, timed_out)
             if project.job ~= job then
               return
+            end
+            if timed_out then
+              job.timed_out[#job.timed_out + 1] = file.path
             end
             job.results[file.path] = list
             job.finished = job.finished + 1

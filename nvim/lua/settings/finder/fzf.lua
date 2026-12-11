@@ -6,7 +6,15 @@ local M = {}
 M.cmd = { "FzfLua" }
 
 local fd = vim.fn.executable("fd") == 1 and "fd" or "fdfind"
-local excludes = "--exclude .git --exclude node_modules --exclude dist --exclude coverage"
+local function ignored(flag, prefix)
+  return table.concat(
+    vim.tbl_map(function(name)
+      return flag .. " " .. vim.fn.shellescape(prefix .. name)
+    end, user.editor.ignored_dirs),
+    " "
+  )
+end
+local excludes = ignored("--exclude", "")
 
 function M.init()
   local native = vim.ui.select
@@ -140,7 +148,9 @@ function M.opts()
     },
     grep = {
       rg_opts = "--column --line-number --no-heading --color=always --smart-case "
-        .. "--max-columns=4096 -g '!node_modules' -g '!dist' -g '!coverage' -e",
+        .. "--max-columns=4096 "
+        .. ignored("-g", "!")
+        .. " -e",
       rg_glob = true,
       glob_flag = "--iglob",
       glob_separator = "%s%-%-",

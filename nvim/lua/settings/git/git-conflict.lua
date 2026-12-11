@@ -30,7 +30,7 @@ function M.init()
         vim.b[buf].git_conflict_hid_diagnostics = true
       end
       for _, map in ipairs(KEYMAPS) do
-        vim.keymap.set(map[1], map[2], map[3], { buffer = buf, remap = true, desc = map[4] })
+        vim.keymap.set(map[1], map[2], map[3], { buf = buf, remap = true, desc = map[4] })
       end
     end,
   })
@@ -46,7 +46,7 @@ function M.init()
         vim.diagnostic.enable(true, { bufnr = buf })
       end
       for _, map in ipairs(KEYMAPS) do
-        pcall(vim.keymap.del, map[1], map[2], { buffer = buf })
+        pcall(vim.keymap.del, map[1], map[2], { buf = buf })
       end
     end,
   })

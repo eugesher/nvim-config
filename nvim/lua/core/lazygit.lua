@@ -800,9 +800,6 @@ function M.open(args)
   vim.fn.jobstart(cmd, {
     term = true,
     on_exit = function(_, code)
-      if code ~= 0 then
-        return
-      end
       vim.api.nvim_del_augroup_by_id(group)
       if vim.api.nvim_win_is_valid(win) then
         vim.api.nvim_win_close(win, true)
@@ -811,6 +808,14 @@ function M.open(args)
         vim.api.nvim_set_current_win(previous)
       end
       vim.cmd("silent! checktime")
+      if code ~= 0 then
+        pending = nil
+        vim.notify(
+          ("lazygit exited with code %d; no file opened"):format(code),
+          vim.log.levels.WARN
+        )
+        return
+      end
       open_pending()
     end,
   })

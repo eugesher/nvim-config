@@ -1,3 +1,5 @@
+local user = require("user.settings")
+
 local M = {}
 
 M.event = { "BufReadPost", "BufNewFile" }
@@ -38,24 +40,7 @@ M.opts = {
     },
   },
   exclude = {
-    filetypes = {
-      "",
-      "checkhealth",
-      "help",
-      "man",
-      "lspinfo",
-      "gitcommit",
-      "lazy",
-      "mason",
-      "neo-tree",
-      "trouble",
-      "aerial",
-      "dbui",
-      "dap-view",
-      "dap-view-term",
-      "dap-repl",
-      "lazygit",
-    },
+    filetypes = vim.list_extend({ "", "man", "gitcommit" }, user.ui.panels),
     buftypes = { "terminal", "nofile", "quickfix", "prompt" },
   },
 }

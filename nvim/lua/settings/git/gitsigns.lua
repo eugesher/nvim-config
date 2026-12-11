@@ -17,7 +17,7 @@ local function on_attach(bufnr)
   local gitsigns = require("gitsigns")
 
   local function map(mode, lhs, rhs, desc)
-    vim.keymap.set(mode, lhs, rhs, { buffer = bufnr, desc = desc })
+    vim.keymap.set(mode, lhs, rhs, { buf = bufnr, desc = desc })
   end
 
   local function selection()

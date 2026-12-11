@@ -17,13 +17,19 @@ local function raise_unnecessary(diagnostics)
   end
 end
 
+local M = { handlers = {} }
+
+local defaults = {
+  ["textDocument/publishDiagnostics"] = vim.lsp.diagnostic.on_publish_diagnostics,
+  ["textDocument/diagnostic"] = vim.lsp.diagnostic.on_diagnostic,
+}
+
 local function raise_in_handler(method, raise)
-  local handler = vim.lsp.handlers[method]
-  vim.lsp.handlers[method] = function(err, result, ctx, config)
+  M.handlers[method] = function(err, result, ctx, config)
     if result then
       raise(result)
     end
-    return handler(err, result, ctx, config)
+    return (vim.lsp.handlers[method] or defaults[method])(err, result, ctx, config)
   end
 end
 
@@ -37,6 +43,8 @@ raise_in_handler("textDocument/diagnostic", function(result)
     raise_unnecessary(related.items)
   end
 end)
+
+vim.lsp.config("*", { handlers = M.handlers })
 
 vim.diagnostic.config({
   virtual_text = false,
@@ -68,3 +76,5 @@ vim.diagnostic.config({
     end,
   },
 })
+
+return M

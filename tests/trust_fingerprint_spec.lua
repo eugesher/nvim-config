@@ -58,14 +58,14 @@ end
 
 return {
   {
-    "RULE-036 fingerprint is a SHA-256 hex digest",
+    "fingerprint is a SHA-256 hex digest",
     function(t)
       local root = t.project("p", { ["package.json"] = "{}" })
       t.ok(t.fingerprint(root):match("^%x+$") and #t.fingerprint(root) == 64)
     end,
   },
   {
-    "RULE-036 allowed root is trusted until a root file changes",
+    "allowed root is trusted until a root file changes",
     function(t)
       local root = t.project("p", { ["package.json"] = "{}" })
       local trust = require("core.trust")
@@ -78,7 +78,7 @@ return {
     end,
   },
   {
-    "RULE-036 a file outside the fingerprint list keeps the fingerprint",
+    "a file outside the fingerprint list keeps the fingerprint",
     function(t)
       local root = t.project("p", { ["package.json"] = "{}", ["src/a.ts"] = "a" })
       local before = t.fingerprint(root)
@@ -88,7 +88,7 @@ return {
     end,
   },
   {
-    "RULE-036 timestamps alone never change the fingerprint",
+    "timestamps alone never change the fingerprint",
     function(t)
       local root = t.project("p", { ["package.json"] = "{}", ["yarn.lock"] = "y" })
       local before = t.fingerprint(root)
@@ -101,7 +101,7 @@ return {
     end,
   },
   {
-    "RULE-036 every fingerprinted file name changes the fingerprint",
+    "every fingerprinted file name changes the fingerprint",
     function(t)
       local empty = t.fingerprint(t.project("empty"))
       local missing = {}
@@ -115,7 +115,7 @@ return {
     end,
   },
   {
-    "RULE-036 content changes of a fingerprinted file change the fingerprint",
+    "content changes of a fingerprinted file change the fingerprint",
     function(t)
       local root = t.project("p", { ["node_modules/.bin/prettier"] = "a" })
       local before = t.fingerprint(root)
@@ -124,7 +124,7 @@ return {
     end,
   },
   {
-    "RULE-037 a symlink contributes its real path, not only its content",
+    "a symlink contributes its real path, not only its content",
     function(t)
       local root = t.project("p", { ["a.json"] = "{}", ["b.json"] = "{}" })
       local link = vim.fs.joinpath(root, "package.json")
@@ -136,7 +136,7 @@ return {
     end,
   },
   {
-    "RULE-037 a symlink leaving the root is not read",
+    "a symlink leaving the root is not read",
     function(t)
       local outside = t.write(t.path("outside.json"), "{}")
       local root = t.project("p")
@@ -147,7 +147,7 @@ return {
     end,
   },
   {
-    "RULE-037 a FIFO in place of a root file is not read",
+    "a FIFO in place of a root file is not read",
     function(t)
       local root = t.project("p")
       t.run({ "mkfifo", vim.fs.joinpath(root, "package.json") })
@@ -157,7 +157,7 @@ return {
     end,
   },
   {
-    "RULE-037 renaming the project directory changes the fingerprint",
+    "renaming the project directory changes the fingerprint",
     function(t)
       local root = t.project("p", { ["package.json"] = "{}" })
       local before = t.fingerprint(root)
@@ -167,7 +167,7 @@ return {
     end,
   },
   {
-    "RULE-038 staging a nested tool file changes the fingerprint",
+    "staging a nested tool file changes the fingerprint",
     function(t)
       local root = git_project(t, "p", { ["package.json"] = "{}" })
       t.git(root, "add", "package.json")
@@ -179,7 +179,7 @@ return {
     end,
   },
   {
-    "RULE-038 a tracked .env anywhere in the tree is in the digest",
+    "a tracked .env anywhere in the tree is in the digest",
     function(t)
       local root = git_project(t, "p", { ["package.json"] = "{}", ["apps/api/.env"] = "A=1" })
       t.git(root, "add", ".")
@@ -191,7 +191,7 @@ return {
     end,
   },
   {
-    "RULE-038 tracked source files stay out of the digest",
+    "tracked source files stay out of the digest",
     function(t)
       local root = git_project(t, "p", { ["package.json"] = "{}", ["src/a.ts"] = "a" })
       t.git(root, "add", ".")
@@ -203,7 +203,7 @@ return {
     end,
   },
   {
-    "RULE-038 removing .git changes the fingerprint",
+    "removing .git changes the fingerprint",
     function(t)
       local root = git_project(t, "p", { ["package.json"] = "{}" })
       t.git(root, "add", "package.json")
@@ -214,7 +214,7 @@ return {
     end,
   },
   {
-    "RULE-039 a directory with an untracked marker is its own root",
+    "a directory with an untracked marker is its own root",
     function(t)
       local root = git_project(t, "p", { ["package.json"] = "{}", ["apps/api/src/main.ts"] = "" })
       t.git(root, "add", "package.json")
@@ -227,7 +227,7 @@ return {
     end,
   },
   {
-    "RULE-039 a tracked nested marker keeps the git root",
+    "a tracked nested marker keeps the git root",
     function(t)
       local root = git_project(t, "p", {
         ["package.json"] = "{}",
@@ -239,7 +239,7 @@ return {
     end,
   },
   {
-    "RULE-039 an untracked tool config is a marker too",
+    "an untracked tool config is a marker too",
     function(t)
       local root = git_project(t, "p", { ["package.json"] = "{}", ["libs/ui/x.ts"] = "" })
       t.git(root, "add", ".")
@@ -249,7 +249,7 @@ return {
     end,
   },
   {
-    "RULE-039 a folder named after an environment variable is checked by its own name",
+    "a folder named after an environment variable is checked by its own name",
     function(t)
       local root = git_project(t, "p", { ["package.json"] = "{}" })
       t.git(root, "add", ".")
@@ -265,7 +265,7 @@ return {
     end,
   },
   {
-    "RULE-039 a buffer without a file name walks from the working directory",
+    "a buffer without a file name walks from the working directory",
     function(t)
       local root = git_project(t, "p", { ["package.json"] = "{}" })
       t.git(root, "add", ".")
@@ -278,7 +278,7 @@ return {
     end,
   },
   {
-    "RULE-039 a file buffer named like a URL has no root",
+    "a file buffer named like a URL has no root",
     function(t)
       local root = git_project(t, "p", { ["package.json"] = "{}" })
       t.git(root, "add", ".")
@@ -290,7 +290,7 @@ return {
     end,
   },
   {
-    "RULE-039 markers under node_modules never make a root",
+    "markers under node_modules never make a root",
     function(t)
       local root = git_project(t, "p", {
         ["package.json"] = "{}",

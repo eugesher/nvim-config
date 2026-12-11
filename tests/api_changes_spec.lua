@@ -40,14 +40,19 @@ end
 
 local function diagnostics(t)
   local seen = capture_handlers(t)
+  t.stub(vim.lsp.config._configs, "*", nil)
   require("core.diagnostics")
   return seen
+end
+
+local function raised(method)
+  return vim.lsp.config["*"].handlers[method]
 end
 
 local function fake_client(t, id, buf, methods)
   local client = {
     id = id,
-    name = "deltas-fake",
+    name = "api-fake",
     attached_buffers = { [buf] = true },
     supports_method = function(_, method)
       return vim.tbl_contains(methods, method)
@@ -131,71 +136,71 @@ end
 local function progress(t, value)
   t.stub(package.loaded, "lualine", { setup = function() end, refresh = function() end })
   require("settings.ui.lualine").config(nil, {})
-  _G.deltas_progress = {
+  _G.api_changes_progress = {
     pattern = value.kind,
     data = { client_id = 1, params = { token = "t", value = value } },
   }
   vim.v.errmsg = ""
-  vim.cmd("silent! lua vim.api.nvim_exec_autocmds('LspProgress', _G.deltas_progress)")
-  _G.deltas_progress = nil
+  vim.cmd("silent! lua vim.api.nvim_exec_autocmds('LspProgress', _G.api_changes_progress)")
+  _G.api_changes_progress = nil
   return vim.v.errmsg
 end
 
 return {
   {
-    "DELTA-004 core/diagnostics.lua raises an unnecessary hint to a warning on publishDiagnostics",
+    "core/diagnostics.lua raises an unnecessary hint to a warning on publishDiagnostics",
     isolated(function(t)
       local seen = diagnostics(t)
       local result = {
-        uri = "file:///deltas/a.ts",
+        uri = "file:///api/a.ts",
         diagnostics = {
           { severity = HINT, tags = { UNNECESSARY }, message = "unused" },
           { severity = HINT, message = "plain hint" },
         },
       }
-      t.eq(vim.lsp.handlers[PUBLISH](nil, result, { client_id = 1 }, {}), "handled")
+      t.eq(raised(PUBLISH)(nil, result, { client_id = 1 }, {}), "handled")
       t.eq(seen[PUBLISH].diagnostics[1].severity, WARNING, "tagged hint")
       t.eq(seen[PUBLISH].diagnostics[2].severity, HINT, "untagged hint")
     end),
   },
   {
-    "DELTA-004 core/diagnostics.lua raises tagged items and related documents on a pull response",
+    "core/diagnostics.lua raises tagged items and related documents on a pull response",
     isolated(function(t)
       local seen = diagnostics(t)
       local result = {
         kind = "full",
         items = { { severity = HINT, tags = { UNNECESSARY }, message = "unused" } },
         relatedDocuments = {
-          ["file:///deltas/b.ts"] = {
+          ["file:///api/b.ts"] = {
             kind = "full",
             items = { { severity = HINT, tags = { UNNECESSARY }, message = "unused" } },
           },
         },
       }
-      t.eq(vim.lsp.handlers[PULL](nil, result, { client_id = 1 }, {}), "handled")
+      t.eq(raised(PULL)(nil, result, { client_id = 1 }, {}), "handled")
       t.eq(seen[PULL].items[1].severity, WARNING, "items")
       t.eq(
-        seen[PULL].relatedDocuments["file:///deltas/b.ts"].items[1].severity,
+        seen[PULL].relatedDocuments["file:///api/b.ts"].items[1].severity,
         WARNING,
         "relatedDocuments"
       )
     end),
   },
   {
-    "DELTA-004 core/diagnostics.lua passes an empty result through untouched",
+    "core/diagnostics.lua passes an empty result through untouched",
     isolated(function(t)
       local seen = diagnostics(t)
-      t.eq(vim.lsp.handlers[PUBLISH](nil, nil, { client_id = 1 }, {}), "handled")
+      t.eq(raised(PUBLISH)(nil, nil, { client_id = 1 }, {}), "handled")
       t.eq(seen[PUBLISH], nil)
     end),
   },
   {
-    "DELTA-004 spelling.lua sends a report for an unknown client through the global handler",
+    "spelling.lua sends a report for an unknown client through the global handler",
     isolated(function(t)
       local seen = diagnostics(t)
       local spelling = require("settings.lsp.spelling")
       local result = {
-        uri = "file:///deltas/c.md",
+        uri = "file:///api/c.md",
         diagnostics = { { severity = HINT, tags = { UNNECESSARY }, message = "unused" } },
       }
       t.eq(spelling.handler(nil, result, { client_id = 987654 }, {}), "handled")
@@ -203,7 +208,7 @@ return {
     end),
   },
   {
-    "DELTA-005 settings/lsp/keymaps.lua re-runs on_attach after a dynamic registration",
+    "settings/lsp/keymaps.lua re-runs on_attach after a dynamic registration",
     isolated(function(t)
       local buf, fire, calls = register(t)
       t.eq(fire(), vim.NIL, "the core handler's result is returned")
@@ -213,7 +218,7 @@ return {
     end),
   },
   {
-    "DELTA-005 settings/lsp/keymaps.lua duplicates nothing on a second registration",
+    "settings/lsp/keymaps.lua duplicates nothing on a second registration",
     isolated(function(t)
       local buf, fire, calls = register(t)
       fire()
@@ -226,7 +231,7 @@ return {
     end),
   },
   {
-    "DELTA-005 settings/lsp/keymaps.lua ignores a registration from an unknown client",
+    "settings/lsp/keymaps.lua ignores a registration from an unknown client",
     isolated(function(t)
       local buf, _, calls = register(t)
       local params = { registrations = { { id = "r2", method = "textDocument/rename" } } }
@@ -237,38 +242,38 @@ return {
     end),
   },
   {
-    "DELTA-006 core/diagnostics.lua: tags = vim.NIL raises today",
+    "core/diagnostics.lua: tags = vim.NIL raises today",
     isolated(function(t)
       diagnostics(t)
       local result = {
-        uri = "file:///deltas/a.ts",
+        uri = "file:///api/a.ts",
         diagnostics = { { severity = HINT, tags = vim.NIL, message = "x" } },
       }
-      local ok = pcall(vim.lsp.handlers[PUBLISH], nil, result, { client_id = 1 }, {})
+      local ok = pcall(raised(PUBLISH), nil, result, { client_id = 1 }, {})
       t.eq(ok, false)
     end),
   },
   {
-    "DELTA-006 core/diagnostics.lua: relatedDocuments = vim.NIL raises today",
+    "core/diagnostics.lua: relatedDocuments = vim.NIL raises today",
     isolated(function(t)
       diagnostics(t)
       local result = { kind = "full", items = {}, relatedDocuments = vim.NIL }
-      local ok = pcall(vim.lsp.handlers[PULL], nil, result, { client_id = 1 }, {})
+      local ok = pcall(raised(PULL), nil, result, { client_id = 1 }, {})
       t.eq(ok, false)
     end),
   },
   {
-    "DELTA-006 spelling.lua: diagnostics = vim.NIL reaches the global handler unchanged",
+    "spelling.lua: diagnostics = vim.NIL reaches core's raise, which raises today",
     isolated(function(t)
-      local seen = capture_handlers(t)
+      diagnostics(t)
       local spelling = require("settings.lsp.spelling")
-      local result = { uri = "file:///deltas/c.md", diagnostics = vim.NIL }
-      t.eq(spelling.handler(nil, result, { client_id = 987654 }, {}), "handled")
-      t.eq(seen[PUBLISH].diagnostics, vim.NIL)
+      local result = { uri = "file:///api/c.md", diagnostics = vim.NIL }
+      local ok = pcall(spelling.handler, nil, result, { client_id = 987654 }, {})
+      t.eq(ok, false)
     end),
   },
   {
-    "DELTA-006 vtsls.lua: body = vim.NIL offers only a new file",
+    "vtsls.lua: body = vim.NIL offers only a new file",
     isolated(function(t)
       local ok, choices, err = move_to_file(t, { body = vim.NIL })
       t.ok(ok, tostring(err))
@@ -276,7 +281,7 @@ return {
     end),
   },
   {
-    "DELTA-006 vtsls.lua: the move-to-file response handler raises on body.files = vim.NIL today",
+    "vtsls.lua: the move-to-file response handler raises on body.files = vim.NIL today",
     isolated(function(t)
       local ok, choices = move_to_file(t, { body = { files = vim.NIL } })
       t.eq(ok, false)
@@ -284,7 +289,7 @@ return {
     end),
   },
   {
-    "DELTA-006 vtsls.lua: a list of files is offered after a new file",
+    "vtsls.lua: a list of files is offered after a new file",
     isolated(function(t)
       local ok, choices, err = move_to_file(t, { body = { files = { "/deltas/b.ts" } } })
       t.ok(ok, tostring(err))
@@ -292,13 +297,13 @@ return {
     end),
   },
   {
-    "DELTA-006 lualine.lua: a progress report with a message is tracked",
+    "lualine.lua: a progress report with a message is tracked",
     isolated(function(t)
       t.eq(progress(t, { kind = "begin", title = "Indexing", message = "1/2" }), "")
     end),
   },
   {
-    "DELTA-006 lualine.lua: message = vim.NIL raises in the LspProgress autocmd today",
+    "lualine.lua: message = vim.NIL raises in the LspProgress autocmd today",
     isolated(function(t)
       local errmsg = progress(t, { kind = "begin", title = "Indexing", message = vim.NIL })
       t.ok(errmsg:find("attempt to concatenate field 'message'", 1, true), errmsg)

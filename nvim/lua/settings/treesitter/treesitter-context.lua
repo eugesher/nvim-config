@@ -1,21 +1,10 @@
+local user = require("user.settings")
+
 local M = {}
 
 M.event = { "BufReadPost", "BufNewFile" }
 
-local excluded = {
-  "neo-tree",
-  "trouble",
-  "aerial",
-  "dbui",
-  "dap-view",
-  "dap-repl",
-  "lazygit",
-  "lazy",
-  "mason",
-  "help",
-  "qf",
-  "checkhealth",
-}
+local excluded = user.ui.panels
 
 M.opts = {
   enable = true,

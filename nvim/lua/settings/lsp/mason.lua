@@ -73,19 +73,8 @@ end
 local lspconfig_opts = {
   ensure_installed = vim.tbl_map(function(server)
     return pinned(server, user.mason.servers)
-  end, {
-    "vtsls",
-    "eslint",
-    "lua_ls",
-    "jsonls",
-    "yamlls",
-    "bashls",
-    "codebook",
-    "docker_language_server",
-    "dockerls",
-    "marksman",
-  }),
-  automatic_enable = true,
+  end, require("settings.lsp.lspconfig").servers),
+  automatic_enable = false,
 }
 
 M.extra_tools = { "prettierd", "prettier", "stylua", "js-debug-adapter", "sql-formatter" }
@@ -111,9 +100,23 @@ local function ensure_extra_tools()
   end)
 end
 
+local function enable_on_install()
+  local servers = require("settings.lsp.lspconfig").servers
+  require("mason-registry"):on(
+    "package:install:success",
+    vim.schedule_wrap(function(pkg)
+      local name = require("mason-lspconfig").get_mappings().package_to_lspconfig[pkg.name]
+      if name and vim.tbl_contains(servers, name) then
+        vim.lsp.enable(name)
+      end
+    end)
+  )
+end
+
 function M.config(_, opts)
   require("mason").setup(opts)
   require("mason-lspconfig").setup(lspconfig_opts)
+  enable_on_install()
   ensure_extra_tools()
 end
 

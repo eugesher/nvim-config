@@ -474,7 +474,7 @@ function M.opts()
         hide_ignored = true,
         ignore_files = { ".neotreeignore", ".ignore" },
         hide_hidden = false,
-        hide_by_name = { "node_modules", ".git", "dist", "coverage", ".turbo" },
+        hide_by_name = vim.list_extend({}, user.editor.ignored_dirs),
         hide_by_pattern = {},
         always_show = {},
         always_show_by_pattern = {},

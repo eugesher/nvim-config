@@ -1,3 +1,5 @@
+local user = require("user.settings")
+
 local M = {}
 
 M.lazy = false
@@ -22,17 +24,7 @@ function M.opts()
     setopt = true,
     thousands = false,
     relculright = false,
-    ft_ignore = {
-      "neo-tree",
-      "trouble",
-      "dbui",
-      "dap-view",
-      "dap-view-term",
-      "dap-repl",
-      "aerial",
-      "oil",
-      "lazygit",
-    },
+    ft_ignore = vim.list_extend({}, user.ui.panels),
     bt_ignore = { "nofile", "terminal", "help", "prompt", "quickfix" },
     segments = {
       { text = { "%C" }, click = "v:lua.ScFa" },

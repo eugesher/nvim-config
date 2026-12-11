@@ -117,11 +117,6 @@ local function client_for(bufnr)
   end
 end
 
-local function byte_col(line, position, encoding)
-  local ok, col = pcall(vim.str_byteindex, line, encoding, position.character, false)
-  return ok and col or position.character
-end
-
 local function label(symbol)
   if symbol.name == "" then
     return "Unused symbol."
@@ -135,7 +130,7 @@ local function publish(bufnr, buffer, symbols, encoding)
     if buffer.counts[symbol.id] == 0 then
       items[#items + 1] = {
         lnum = symbol.lnum,
-        col = byte_col(
+        col = project.byte_col(
           vim.api.nvim_buf_get_lines(bufnr, symbol.lnum, symbol.lnum + 1, false)[1] or "",
           symbol.position,
           encoding
@@ -237,18 +232,21 @@ local function schedule(bufnr, delay)
   if not entry then
     return
   end
-  if entry.timer then
-    entry.timer:stop()
-  end
-  entry.timer = vim.defer_fn(function()
-    entry.timer = nil
-    refresh(bufnr)
-  end, delay)
+  entry.timer = entry.timer or assert(vim.uv.new_timer())
+  entry.timer:start(
+    delay,
+    0,
+    vim.schedule_wrap(function()
+      refresh(bufnr)
+    end)
+  )
 end
 
 local function augroup(bufnr)
   return "myconfig_unused_" .. bufnr
 end
+
+local detach
 
 local function attach(bufnr)
   if state[bufnr] then
@@ -258,21 +256,29 @@ local function attach(bufnr)
   state[bufnr] = { generation = 0, counts = {} }
   vim.api.nvim_create_autocmd({ "TextChanged", "InsertLeave", "WinScrolled", "BufEnter" }, {
     group = vim.api.nvim_create_augroup(augroup(bufnr), { clear = true }),
-    buffer = bufnr,
+    buf = bufnr,
     desc = "Count references for the unused markers",
     callback = function()
       schedule(bufnr, 300)
     end,
   })
+  vim.api.nvim_create_autocmd("BufWipeout", {
+    group = augroup(bufnr),
+    buf = bufnr,
+    desc = "Stop marking declarations in a wiped buffer",
+    callback = function()
+      detach(bufnr)
+    end,
+  })
   schedule(bufnr, 100)
 end
 
-local function detach(bufnr)
+function detach(bufnr)
   if not state[bufnr] then
     return
   end
   if state[bufnr].timer then
-    state[bufnr].timer:stop()
+    state[bufnr].timer:close()
   end
   state[bufnr] = nil
   pcall(vim.api.nvim_del_augroup_by_name, augroup(bufnr))
@@ -352,17 +358,17 @@ local function scan_file(job, file, done)
             items[#items + 1] = {
               filename = file.path,
               lnum = unused.lnum + 1,
-              col = byte_col(lines[unused.lnum + 1] or "", unused.position, client.offset_encoding)
-                + 1,
+              col = project.byte_col(
+                lines[unused.lnum + 1] or "",
+                unused.position,
+                client.offset_encoding
+              ) + 1,
               text = label(unused),
               type = "W",
             }
           end
         end
-        table.sort(items, function(a, b)
-          return a.lnum < b.lnum or (a.lnum == b.lnum and a.col < b.col)
-        end)
-        finish(items)
+        finish(project.sort_items(items))
       end)
       if not sent then
         return
@@ -384,7 +390,6 @@ local scanner = project.new({
 })
 
 M.scan_project = scanner.scan
-M.cancel_project = scanner.cancel
 M.clear_project = scanner.clear
 M.project_count = scanner.count
 
@@ -407,7 +412,7 @@ function M.setup()
     desc = "Stop marking declarations once the last client leaves",
     callback = function(event)
       vim.schedule(function()
-        if vim.api.nvim_buf_is_valid(event.buf) and not client_for(event.buf) then
+        if not vim.api.nvim_buf_is_valid(event.buf) or not client_for(event.buf) then
           detach(event.buf)
         end
       end)

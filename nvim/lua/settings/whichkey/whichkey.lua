@@ -147,7 +147,9 @@ M.opts = {
   show_help = true,
   show_keys = true,
   disable = {
-    ft = { "neo-tree", "dbui", "dap-view", "trouble", "aerial", "lazygit" },
+    ft = vim.tbl_filter(function(filetype)
+      return not vim.tbl_contains(user.ui.panel_exceptions.whichkey, filetype)
+    end, user.ui.panels),
     bt = { "terminal" },
   },
   debug = false,

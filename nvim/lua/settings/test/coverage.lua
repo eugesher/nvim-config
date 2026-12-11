@@ -82,7 +82,7 @@ function M.init()
       )
       return
     end
-    local dirs = trust.parents(cwd, { "package.json", ".npmrc", "node_modules" })
+    local dirs = trust.parents(cwd, trust.npm_parents)
     dirs[#dirs + 1] = cwd
     for _, dir in ipairs(dirs) do
       if not trust.allowed(dir) then
